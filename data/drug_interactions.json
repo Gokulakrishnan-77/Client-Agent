@@ -1,0 +1,74 @@
+[
+  {
+    "drug_a": "metformin",
+    "drug_b": "contrast dye",
+    "severity": "major",
+    "description": "Risk of lactic acidosis when iodinated contrast is administered with metformin; hold metformin 48 hours around procedure and check eGFR/creatinine."
+  },
+  {
+    "drug_a": "metformin",
+    "drug_b": "glimepiride",
+    "severity": "moderate",
+    "description": "Additive hypoglycemic effect; monitor blood glucose closely and educate patient on hypoglycemia symptoms."
+  },
+  {
+    "drug_a": "amlodipine",
+    "drug_b": "simvastatin",
+    "severity": "moderate",
+    "description": "Amlodipine inhibits CYP3A4 and increases simvastatin exposure, raising myopathy risk; limit simvastatin to 20 mg/day."
+  },
+  {
+    "drug_a": "telmisartan",
+    "drug_b": "ibuprofen",
+    "severity": "major",
+    "description": "NSAIDs reduce antihypertensive efficacy of ARBs like telmisartan and increase risk of acute kidney injury (especially in dehydrated or CKD patients)."
+  },
+  {
+    "drug_a": "telmisartan",
+    "drug_b": "spironolactone",
+    "severity": "major",
+    "description": "Concurrent ARB and potassium-sparing diuretic increases risk of hyperkalemia; monitor serum potassium and creatinine."
+  },
+  {
+    "drug_a": "levothyroxine",
+    "drug_b": "calcium carbonate",
+    "severity": "moderate",
+    "description": "Calcium salts bind levothyroxine in the GI tract and reduce absorption; separate doses by at least 4 hours."
+  },
+  {
+    "drug_a": "levothyroxine",
+    "drug_b": "iron",
+    "severity": "moderate",
+    "description": "Iron supplements decrease levothyroxine absorption; space administration by at least 4 hours."
+  },
+  {
+    "drug_a": "salbutamol",
+    "drug_b": "propranolol",
+    "severity": "major",
+    "description": "Non-selective beta-blockers like propranolol antagonize beta-2 agonist bronchodilation and can trigger bronchospasm in asthma patients."
+  },
+  {
+    "drug_a": "budesonide",
+    "drug_b": "ketoconazole",
+    "severity": "major",
+    "description": "Strong CYP3A4 inhibitors significantly increase systemic corticosteroid exposure and adrenal suppression risk."
+  },
+  {
+    "drug_a": "aspirin",
+    "drug_b": "ibuprofen",
+    "severity": "moderate",
+    "description": "Ibuprofen can interfere with the antiplatelet effect of low-dose aspirin and increases GI bleeding risk."
+  },
+  {
+    "drug_a": "atorvastatin",
+    "drug_b": "clarithromycin",
+    "severity": "major",
+    "description": "CYP3A4 inhibition increases atorvastatin levels and risk of rhabdomyolysis."
+  },
+  {
+    "drug_a": "enalapril",
+    "drug_b": "potassium chloride",
+    "severity": "major",
+    "description": "ACE inhibitors combined with potassium supplements increase risk of clinically significant hyperkalemia."
+  }
+]

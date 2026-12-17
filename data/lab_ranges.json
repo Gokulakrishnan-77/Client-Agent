@@ -1,0 +1,42 @@
+{
+  "HbA1c": {
+    "unit": "%",
+    "normal_min": 4.0,
+    "normal_max": 5.6,
+    "prediabetes_max": 6.4,
+    "target_diabetic_max": 7.0,
+    "high_critical": 9.0,
+    "notes": "Normal <5.7%, Prediabetes 5.7-6.4%, Diabetes >=6.5% (target <7.0% for most adults)."
+  },
+  "BP": {
+    "unit": "mmHg",
+    "systolic_normal_max": 120,
+    "diastolic_normal_max": 80,
+    "systolic_elevated_max": 129,
+    "systolic_high": 140,
+    "diastolic_high": 90,
+    "notes": "Normal <120/80 mmHg; Stage 1 HTN 130-139/80-89; Stage 2 HTN >=140/90."
+  },
+  "creatinine": {
+    "unit": "mg/dL",
+    "normal_min": 0.6,
+    "normal_max": 1.2,
+    "high_critical": 2.0,
+    "notes": "Adult reference ~0.6-1.2 mg/dL; >1.2 warrants eGFR & renal review."
+  },
+  "fasting glucose": {
+    "unit": "mg/dL",
+    "normal_min": 70,
+    "normal_max": 99,
+    "prediabetes_max": 125,
+    "high_critical": 200,
+    "notes": "Normal 70-99 mg/dL; Impaired fasting glucose 100-125; Diabetes >=126."
+  },
+  "TSH": {
+    "unit": "mIU/L",
+    "normal_min": 0.4,
+    "normal_max": 4.5,
+    "high_critical": 10.0,
+    "notes": "Adult reference 0.4-4.5 mIU/L; elevated TSH suggests hypothyroidism."
+  }
+}
