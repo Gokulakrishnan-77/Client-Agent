@@ -54,5 +54,12 @@
     "email": "tier_13c831@clinic.test",
     "doctor_id": "dr-dr-arjun-reddy",
     "password_hash": "97634bf5aa3b405a9f1c32bb98df9e3a$2eadb770781bf78da28b03fd93c11d89a945e00ffbee884c5ea80b71aed7d20b"
+  },
+  {
+    "id": "u-570150e5",
+    "name": "Dr. Kavita Rao",
+    "email": "verify_ad6285@clinic.test",
+    "doctor_id": "dr-dr-kavita-rao",
+    "password_hash": "77616e68eb5e4a43b6a71cc62e451bac$d2f7828437219dce9f25e4315158bbb9e7745af7e70caa5c50ae1ead8ddec185"
   }
 ]

@@ -1,7 +1,19 @@
 import React, { useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import { apiFetch } from '../api'
+
+function cleanText(raw) {
+  if (!raw) return ''
+  return String(raw)
+    .replace(/[#*_`>]+/g, '')
+    .replace(/^\s*[-•\d.)]+\s*/, '')
+    .trim()
+}
+
+function formatMemoryLine(m) {
+  const fact = cleanText((m.text || '').split('\n')[0]).slice(0, 72)
+  const rawDate = m.occurred_start ? String(m.occurred_start).slice(0, 10) : cleanText(m.source || 'Record')
+  const type = cleanText(m.type || 'Fact')
+  return `${fact} - ${rawDate} - ${type}`
+}
 
 export default function MemoryPanel({
   activePatient,
@@ -9,181 +21,155 @@ export default function MemoryPanel({
   recalledMemories,
   highlightedMemIdx,
   learnedData,
+  insightsLoading,
+  memoryStats,
   onRefreshInsights,
   onClose,
 }) {
-  const [waLang, setWaLang] = useState('Telugu')
-  const [waMessage, setWaMessage] = useState('')
-  const [waLoading, setWaLoading] = useState(false)
+  const [showAllMemories, setShowAllMemories] = useState(false)
 
   const patient = panelData?.patient || activePatient
   const memories = recalledMemories?.length ? recalledMemories : panelData?.recalled_memories || []
+  const visibleMemories = showAllMemories ? memories : memories.slice(0, 5)
 
-  const handleDraftPatientMsg = async () => {
-    if (!patient?.id) return
-    setWaLoading(true)
-    try {
-      const res = await apiFetch(`/api/registry/patients/${patient.id}/patient-message`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language: waLang }),
-      })
-      setWaMessage(res.message)
-    } finally {
-      setWaLoading(false)
-    }
-  }
+  const activeMeds = (patient?.medicines || []).filter(
+    (m) => String(m.status || 'active').toLowerCase() !== 'stopped'
+  )
+  const allergies = patient?.allergies || []
+  const pendingItems = (patient?.pending_items || []).filter(
+    (p) => String(p.status || 'pending').toLowerCase() !== 'completed'
+  )
+  const visits = patient?.visits || []
+  const lastVisitDate = visits.length > 0 ? visits[visits.length - 1].date : null
 
-  const handleExportPdf = () => {
-    if (!patient) return
-    const w = window.open('', '_blank', 'width=800,height=700')
-    if (!w) return
-    w.document.write(`
-      <html><head><title>Patient Summary - ${patient.name}</title>
-      <style>body{font-family:sans-serif;padding:24px;color:#111}h1{border-bottom:2px solid #1d4ed8;padding-bottom:6px}ul{line-height:1.6}</style>
-      </head><body>
-      <h1>Clinic Continuity Summary (Synthetic Demo Data)</h1>
-      <p><strong>Patient:</strong> ${patient.name} (${patient.id}) | ${patient.age || ''}y ${patient.sex || ''}</p>
-      <p><strong>Conditions:</strong> ${(patient.conditions || []).join(', ') || 'None'}</p>
-      <p><strong>Allergies / Reactions:</strong> ${(patient.allergies || []).join(', ') || 'None'}</p>
-      <h3>Medicines</h3><ul>${(patient.medicines || []).map((m) => `<li>${m.name} ${m.dose || ''} (${m.status || 'active'}) ${m.reason ? '- ' + m.reason : ''}</li>`).join('')}</ul>
-      <h3>Pending Items</h3><ul>${(patient.pending_items || []).map((p) => `<li>${p.item} (due: ${p.due_date || 'unspecified'}, ${p.status})</li>`).join('')}</ul>
-      <h3>Visits</h3><ul>${(patient.visits || []).map((v) => `<li><strong>${v.date}:</strong> ${v.findings || ''} | ${v.decisions || ''}</li>`).join('')}</ul>
-      <p style="margin-top:24px;font-size:12px;color:#555">For doctor review. Generated from Hindsight Memory & Clinic Continuity Assistant.</p>
-      </body></html>
-    `)
-    w.document.close()
-    w.print()
-  }
+  const doctorBullets = (learnedData?.doctor_bullets || []).slice(0, 3).map(cleanText).filter(Boolean)
+  const patientBullets = (learnedData?.patient_bullets || []).slice(0, 3).map(cleanText).filter(Boolean)
+
+  const storedCount = memoryStats?.stored ?? panelData?.memory_stats?.stored ?? memories.length
+  const usedCount = memoryStats?.used ?? Math.min(memories.length, 5)
+  const correctionsCount =
+    memoryStats?.corrections_applied ?? panelData?.memory_stats?.corrections_applied ?? 0
 
   return (
     <aside className="right-panel">
       <div className="sidebar-header">
-        <span className="brand">Memory & Continuity Panel</span>
-        <button className="undo-btn" onClick={onClose}>
-          Hide
+        <span className="brand">Memory &amp; Continuity</span>
+        <button className="undo-btn" onClick={onClose} aria-label="Collapse memory panel">
+          ✕
         </button>
       </div>
 
-      {/* What I've learned (Hindsight reflect) */}
+      {/* 1. Used in this answer */}
       <div className="panel-section">
         <div className="panel-section-title">
-          <span>What I've Learned (Hindsight Reflect)</span>
-          <button className="undo-btn" onClick={onRefreshInsights}>
-            Refresh insights
+          <span>Used in this answer</span>
+          {memories.length > 5 && (
+            <button className="undo-btn" onClick={() => setShowAllMemories((v) => !v)}>
+              {showAllMemories ? 'Show less' : `Show all (${memories.length})`}
+            </button>
+          )}
+        </div>
+        {memories.length === 0 ? (
+          <div className="panel-box">No memories used yet.</div>
+        ) : (
+          <div className="panel-list">
+            {visibleMemories.map((m, i) => (
+              <div
+                key={i}
+                className={`memory-line-item ${highlightedMemIdx === i ? 'highlighted' : ''}`}
+              >
+                {formatMemoryLine(m)}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 2. Patient at a glance */}
+      <div className="panel-section">
+        <div className="panel-section-title">
+          <span>Patient at a glance{patient?.name ? ` — ${patient.name}` : ''}</span>
+        </div>
+        {!patient ? (
+          <div className="panel-box">No active patient selected.</div>
+        ) : (
+          <div className="glance-grid">
+            <div className="mini-card">
+              <div className="mini-card-label">Current medicines</div>
+              <div>
+                {activeMeds.length > 0
+                  ? activeMeds.map((m) => `${m.name}${m.dose ? ' ' + m.dose : ''}`).join(', ')
+                  : 'None recorded'}
+              </div>
+            </div>
+
+            <div className={`mini-card ${allergies.length > 0 ? 'warn' : ''}`}>
+              <div className="mini-card-label">Allergies and reactions</div>
+              <div>{allergies.length > 0 ? allergies.join(', ') : 'None recorded'}</div>
+            </div>
+
+            <div className={`mini-card ${pendingItems.length > 0 ? 'warn' : ''}`}>
+              <div className="mini-card-label">Pending or overdue items</div>
+              <div>
+                {pendingItems.length > 0
+                  ? pendingItems
+                      .map((p) => `${p.item}${p.due_date ? ` (due ${p.due_date})` : ''}`)
+                      .join(', ')
+                  : 'None recorded'}
+              </div>
+            </div>
+
+            <div className="mini-card">
+              <div className="mini-card-label">Last visit date</div>
+              <div>{lastVisitDate || 'None recorded'}</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. What I've learned */}
+      <div className="panel-section">
+        <div className="panel-section-title">
+          <span>What I&apos;ve learned</span>
+          <button className="undo-btn" onClick={onRefreshInsights} disabled={insightsLoading}>
+            {insightsLoading ? '...' : 'Refresh insights'}
           </button>
         </div>
         <div className="panel-box">
-          <strong>Doctor Style:</strong>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-            {learnedData?.text || 'Click "Refresh insights" or give 👍/👎 feedback to see learned style.'}
-          </ReactMarkdown>
-          {panelData?.patient_reflection?.text && (
-            <div style={{ marginTop: 8, borderTop: '1px solid #1e293b', paddingTop: 6 }}>
-              <strong>Patient Patterns:</strong>
-              <div>{panelData.patient_reflection.text}</div>
-            </div>
+          <div className="mini-card-label">Doctor preferences</div>
+          {doctorBullets.length === 0 ? (
+            <div>Learns from your corrections.</div>
+          ) : (
+            <ul className="clean-bullets">
+              {doctorBullets.map((b, i) => (
+                <li key={i}>{b}</li>
+              ))}
+            </ul>
+          )}
+
+          {patient && (
+            <>
+              <div className="mini-card-label" style={{ marginTop: 8 }}>
+                Patient patterns
+              </div>
+              {patientBullets.length === 0 ? (
+                <div>Click Refresh insights to summarize patterns.</div>
+              ) : (
+                <ul className="clean-bullets">
+                  {patientBullets.map((b, i) => (
+                    <li key={i}>{b}</li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </div>
       </div>
 
-      {!patient ? (
-        <div className="panel-box">Select or mention a patient to inspect their Hindsight memories, timeline, and medicines.</div>
-      ) : (
-        <>
-          <div className="panel-section">
-            <div className="panel-section-title">
-              <span>{patient.name} ({patient.id})</span>
-              <button className="undo-btn" onClick={handleExportPdf}>
-                Export PDF
-              </button>
-            </div>
-          </div>
-
-          {/* Recalled Memories */}
-          <div className="panel-section">
-            <div className="panel-section-title">
-              <span>Recalled Memories ({memories.length})</span>
-            </div>
-            {memories.length === 0 ? (
-              <div className="panel-box">No recalled memories yet for this query.</div>
-            ) : (
-              memories.slice(0, 6).map((m, i) => (
-                <div
-                  key={i}
-                  className={`memory-item-card ${highlightedMemIdx === i ? 'highlighted' : ''}`}
-                >
-                  <div className="memory-meta">
-                    <span>{m.type || 'fact'}</span>
-                    <span>{m.source || m.occurred_start || 'Record'}</span>
-                  </div>
-                  <div>{m.text}</div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* Medicines, Allergies, Pending Cards */}
-          <div className="panel-section">
-            <div className="panel-section-title"><span>Medicines & Allergies</span></div>
-            {(patient.allergies || []).map((a, i) => (
-              <div key={i} className="mini-card danger">Allergy: {a}</div>
-            ))}
-            {(patient.medicines || []).map((m, i) => (
-              <div key={i} className="mini-card">
-                <strong>{m.name}</strong> {m.dose} • <em>{m.status}</em>
-                {m.reason ? ` (${m.reason})` : ''}
-              </div>
-            ))}
-            {(patient.pending_items || []).map((p, i) => (
-              <div key={i} className="mini-card warn">
-                Pending: {p.item} {p.due_date ? `(due ${p.due_date})` : ''}
-              </div>
-            ))}
-          </div>
-
-          {/* Visit Timeline */}
-          <div className="panel-section">
-            <div className="panel-section-title"><span>Visit Timeline</span></div>
-            {(patient.visits || []).slice().reverse().map((v, i) => (
-              <div key={i} className="mini-card">
-                <strong>{v.date}</strong>: {v.findings || v.decisions || 'Visit'}
-              </div>
-            ))}
-          </div>
-
-          {/* Multilingual WhatsApp Patient Message */}
-          <div className="panel-section">
-            <div className="panel-section-title"><span>Patient Message (WhatsApp)</span></div>
-            <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-              <select
-                className="patient-badge-select"
-                value={waLang}
-                onChange={(e) => setWaLang(e.target.value)}
-              >
-                <option value="Telugu">Telugu</option>
-                <option value="Hindi">Hindi</option>
-                <option value="English">English</option>
-              </select>
-              <button className="undo-btn" onClick={handleDraftPatientMsg} disabled={waLoading}>
-                {waLoading ? '...' : 'Draft Message'}
-              </button>
-            </div>
-            {waMessage && (
-              <div className="panel-box">
-                <div style={{ whiteSpace: 'pre-wrap' }}>{waMessage}</div>
-                <button
-                  className="copy-btn"
-                  style={{ marginTop: 6 }}
-                  onClick={() => navigator.clipboard.writeText(waMessage)}
-                >
-                  Copy for WhatsApp
-                </button>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+      {/* 4. Memory impact */}
+      <div className="memory-impact-line">
+        {storedCount} memories stored - {usedCount} used in this answer - {correctionsCount} corrections applied.
+      </div>
     </aside>
   )
 }

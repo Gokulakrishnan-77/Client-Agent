@@ -453,24 +453,49 @@ class ClinicLLM:
             yield word + " "
             time.sleep(0.015)
 
+    def classify_message_intent(self, text: str) -> str:
+        """
+        Classify doctor message as QUESTION, NEW_INFORMATION, or CORRECTION.
+        Questions must NEVER trigger fact extraction/retention.
+        """
+        stripped = text.strip()
+        lower = stripped.lower()
+
+        # Strong deterministic guard: plain questions never save facts
+        question_starters = (
+            "what ", "what's ", "which ", "who ", "when ", "where ", "why ", "how ",
+            "is ", "are ", "was ", "were ", "do ", "does ", "did ", "can ", "could ",
+            "should ", "would ", "will ", "have ", "has ", "had ",
+            "give me", "show ", "list ", "summarize ", "summarise ", "check ", "tell me",
+            "evaluate ", "compare ", "draft ",
+        )
+        has_clinical_mutation = any(
+            k in lower
+            for k in (
+                "started ", "stopped ", "discontinued ", "diagnosed ", "prescribed ",
+                "new visit", "chief complaint", "vitals:", "labs:", "bp:", "bp ", "hba1c:",
+                "allergic to", "intolerance to", "prefers ", "patient:", "name:",
+            )
+        )
+        if (stripped.endswith("?") or lower.startswith(question_starters)) and not has_clinical_mutation:
+            return "QUESTION"
+
+        if any(k in lower for k in ("instead of", "prefer ", "always keep", "format ", "correction:", "from now on")):
+            return "CORRECTION"
+
+        return "NEW_INFORMATION"
+
     def extract_clinical_facts(
         self,
         text: str,
         active_patient: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
-        Extract structured clinical facts from any doctor-entered text (pasted record,
-        note, or chat message). Returns a normalized dict; uses Groq JSON mode when
-        available and a deterministic heuristic fallback otherwise.
+        Extract structured clinical facts ONLY when intent is NEW_INFORMATION or CORRECTION.
+        Returns {} for QUESTION messages so questions are never saved as facts.
         """
-        # Quick heuristic: skip extraction for pure short questions with no clinical facts
-        lower = text.strip().lower()
-        is_pure_question = (
-            lower.endswith("?")
-            and len(lower.split()) < 18
-            and not any(k in lower for k in ("stopped", "started", "diagnosed", "allergic", "allergy", "bp ", "hba1c", "glucose", "tsh", "creatinine", "prefers", "visit", "age ", "years old"))
-        )
-        if is_pure_question:
+        intent = self.classify_message_intent(text)
+        if intent == "QUESTION":
             return {}
 
         schema_prompt = (
@@ -514,6 +539,7 @@ class ClinicLLM:
                     logger.warning("LLM extraction failed (%s): %s", model, exc)
 
         # Deterministic fallback extractor
+        lower = text.strip().lower()
         extracted: dict[str, Any] = {
             "patient_identity": {},
             "conditions": [],
@@ -798,4 +824,54 @@ class ClinicLLM:
             f"Next test / visit: {', '.join(pending) or 'Follow up as scheduled'}.\n"
             f"{extra_note or 'Please reply if you have any side effects.'}"
         )
-        return {"language": target_lang, "message": msg}
+        return {
+            "language": target_lang,
+            "message": msg,
+        }
+
+    def summarize_clean_bullets(self, raw_text: str, max_bullets: int = 3, empty_fallback: str = "") -> list[str]:
+        """
+        Convert Hindsight reflect output into at most `max_bullets` clean plain-text bullets
+        (under 15 words each), stripping all markdown symbols (#, *, **, `).
+        Uses LLM summarization when the raw text is long.
+        """
+        if not raw_text or "no prior memories" in raw_text.lower() or "no doctor preferences" in raw_text.lower():
+            return [empty_fallback] if empty_fallback else []
+
+        def _clean_line(s: str) -> str:
+            s = re.sub(r"[#*_`>]+", "", s)
+            s = re.sub(r"^\s*[-•\d.)]+\s*", "", s).strip()
+            words = s.split()
+            if len(words) > 14:
+                s = " ".join(words[:14]).rstrip(",;:")
+            return s
+
+        if self.client is not None and len(raw_text) > 180:
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+                try:
+                    resp = self.client.chat.completions.create(
+                        model=model,
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": "Summarize into at most 3 ultra-short plain-text lines (under 12 words each). NO markdown, NO #, NO *, NO bullets.",
+                            },
+                            {"role": "user", "content": raw_text[:1200]},
+                        ],
+                        temperature=0.1,
+                        max_tokens=150,
+                    )
+                    content = (resp.choices[0].message.content or "").strip()
+                    if content:
+                        bullets = [_clean_line(ln) for ln in content.splitlines() if _clean_line(ln)]
+                        if bullets:
+                            return bullets[:max_bullets]
+                except Exception:
+                    pass
+
+        bullets = []
+        for ln in raw_text.splitlines():
+            c = _clean_line(ln)
+            if c and not c.lower().startswith("synthesized from"):
+                bullets.append(c)
+        return bullets[:max_bullets] if bullets else ([empty_fallback] if empty_fallback else [])

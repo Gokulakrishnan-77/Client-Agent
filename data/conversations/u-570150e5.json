@@ -1,0 +1,34 @@
+[
+  {
+    "id": "conv-324de8e5",
+    "title": "Patient: Ramesh Kumar (p001). New visit today: B...",
+    "updated_at": "2026-12-17T10:53:27.132969+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Patient: Ramesh Kumar (p001). New visit today: BP: 138/84, fasting glucose: 142 mg/dL. Continued Glimepiride 1mg OD."
+      },
+      {
+        "role": "assistant",
+        "content": "**Patient Identified:** Ramesh Kumar (ID\u202fp001), 54\u2011year\u2011old male with Type\u202f2 Diabetes Mellitus and Hypertension.\n\n**Visit Summary (2026\u201112\u201117):**  \n- Blood pressure: **138/84\u202fmmHg**  \n- Fasting glucose: **142\u202fmg/dL**  \n- Medication decision: **Continue Glimepiride\u202f1\u202fmg\u202fOD** (as recorded in visit\u202fv\u2011ee25b4).\n\n**Proactive alerts**  \n- **Overdue:** HbA1c repeat test (due\u202f2026\u201107\u201115).  \n- **Adherence note:** Missed September follow\u2011up due to travel."
+      }
+    ]
+  },
+  {
+    "id": "conv-83611b0f",
+    "title": "what are the patient name",
+    "updated_at": "2026-12-17T10:53:13.963297+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "what are the patient name"
+      },
+      {
+        "role": "assistant",
+        "content": "**Patient Name:** Ramesh Kumar *(recorded in the patient file, e.g., visit on 2026\u201104\u201110)*  \n\n**Proactive notes**  \n- HbA1c repeat test is overdue (due 2026\u201107\u201115).  \n- High\u2011severity Metformin intolerance (nausea) documented."
+      }
+    ]
+  }
+]

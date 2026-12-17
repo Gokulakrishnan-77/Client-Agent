@@ -60,12 +60,15 @@ export default function ChatPage({ user, onLogout }) {
   const [copiedIdx, setCopiedIdx] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  // Tier 1: Memory Panel & Memory Lens
-  const [showMemoryPanel, setShowMemoryPanel] = useState(true)
+  // Tier 1: Memory Panel & Memory Lens (closed by default on mobile)
+  const [showMemoryPanel, setShowMemoryPanel] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 768 : true
+  )
   const [registryPatients, setRegistryPatients] = useState([])
   const [activePatient, setActivePatient] = useState(null)
   const [panelData, setPanelData] = useState(null)
   const [recalledMemories, setRecalledMemories] = useState([])
+  const [memoryStats, setMemoryStats] = useState(null)
   const [highlightedMemIdx, setHighlightedMemIdx] = useState(null)
   const [snapshotData, setSnapshotData] = useState(null)
   const [extractionBanner, setExtractionBanner] = useState(null)
@@ -77,6 +80,7 @@ export default function ChatPage({ user, onLogout }) {
 
   // Tier 2 & 4: Doctor learning, feedback, voice
   const [learnedData, setLearnedData] = useState(null)
+  const [insightsLoading, setInsightsLoading] = useState(false)
   const [editingIdx, setEditingIdx] = useState(null)
   const [correctionInput, setCorrectionInput] = useState('')
   const [feedbackToast, setFeedbackToast] = useState('')
@@ -97,7 +101,6 @@ export default function ChatPage({ user, onLogout }) {
 
     loadConversations()
     loadRegistry()
-    refreshInsights()
   }, [])
 
   useEffect(() => {
@@ -121,12 +124,15 @@ export default function ChatPage({ user, onLogout }) {
   }
 
   const refreshInsights = async (pid = null) => {
+    setInsightsLoading(true)
     try {
       const q = pid ? `?patient_id=${pid}` : ''
       const data = await apiFetch(`/api/doctor/learned${q}`)
       setLearnedData(data)
     } catch {
       // ignore
+    } finally {
+      setInsightsLoading(false)
     }
   }
 
@@ -162,7 +168,6 @@ export default function ChatPage({ user, onLogout }) {
     }
     if (pid) {
       loadPatientContext(pid)
-      refreshInsights(pid)
     } else {
       setSnapshotData(null)
       setPanelData(null)
@@ -399,6 +404,9 @@ export default function ChatPage({ user, onLogout }) {
               if (payload.recalled_memories) {
                 setRecalledMemories(payload.recalled_memories)
               }
+              if (payload.memory_stats) {
+                setMemoryStats(payload.memory_stats)
+              }
               if (payload.applied_preferences?.length) {
                 setMessages((prev) => {
                   const updated = [...prev]
@@ -538,11 +546,12 @@ export default function ChatPage({ user, onLogout }) {
             </select>
 
             <button className="learned-btn" onClick={() => setShowMemoryPanel((v) => !v)}>
-              {showMemoryPanel ? 'Hide Memory Panel' : 'Show Memory Panel'}
+              {showMemoryPanel ? 'Hide Memory' : 'Memory'}
             </button>
 
-            <span className={`status-badge ${healthError ? 'error' : ''}`}>
-              {healthError ? 'Backend unreachable' : health ? `Hindsight: ${health.memory_mode}` : 'Connecting...'}
+            <span className="status-dot-pill">
+              <span className={`status-dot ${healthError || health?.memory_mode === 'local_fallback' ? 'offline' : ''}`} />
+              {healthError ? 'Memory offline' : health ? 'Memory connected' : 'Connecting...'}
             </span>
           </div>
         </div>
@@ -745,6 +754,8 @@ export default function ChatPage({ user, onLogout }) {
           recalledMemories={recalledMemories}
           highlightedMemIdx={highlightedMemIdx}
           learnedData={learnedData}
+          insightsLoading={insightsLoading}
+          memoryStats={memoryStats}
           onRefreshInsights={() => refreshInsights(activePatient?.id || null)}
           onClose={() => setShowMemoryPanel(false)}
         />

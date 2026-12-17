@@ -629,15 +629,30 @@ def get_doctor_learned(request: Request, patient_id: str | None = None) -> dict[
     user = get_current_user(request)
     doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
     doctor_learned = memory_manager.reflect_doctor_style(doctor_id=doctor_id)
+    doctor_bullets = llm_client.summarize_clean_bullets(
+        doctor_learned.get("text", ""),
+        max_bullets=3,
+        empty_fallback="Learns from your corrections.",
+    )
+
     patient_learned = None
+    patient_bullets: list[str] = []
     if patient_id:
         patient_learned = memory_manager.reflect_patient_summary(
             patient_id=patient_id,
             query="What patterns, follow-up habits, preferences, and recurring risks have you learned about this patient?",
         )
+        patient_bullets = llm_client.summarize_clean_bullets(
+            patient_learned.get("text", "") if patient_learned else "",
+            max_bullets=3,
+            empty_fallback="No patient patterns observed yet.",
+        )
+
     return {
         "doctor_id": doctor_id,
-        "text": doctor_learned.get("text", ""),
+        "text": "\n".join(doctor_bullets),
+        "doctor_bullets": doctor_bullets,
+        "patient_bullets": patient_bullets,
         "doctor_learned": doctor_learned,
         "patient_learned": patient_learned,
     }
@@ -688,28 +703,39 @@ def chat_compare(req: CompareRequest, request: Request) -> dict[str, Any]:
 
 @router.get("/registry/patients/{patient_id}/memory-panel")
 def get_patient_memory_panel(patient_id: str, request: Request, query: str = "visits medicines allergies pending preferences") -> dict[str, Any]:
-    """Tier 1.2: Right-side Memory Panel & Timeline data for the active patient."""
+    """Tier 1.2: Right-side Memory Panel data using the exact same structured profile as snapshot."""
     user = get_current_user(request)
     doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
     patient = get_patient_by_id(doctor_id, patient_id)
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found in registry")
 
-    recalled = [
+    recalled_raw = [
         m.to_dict()
         for m in memory_manager.recall_patient_context(
             patient_id=patient["id"],
             query=f"{patient['id']} {patient['name']} {query}",
         )
     ]
-    patient_reflection = memory_manager.reflect_patient_summary(
-        patient_id=patient["id"],
-        query="Summarize longitudinal patterns, preferences, and recurring risks for this patient.",
-    )
+    # Keep latest dated facts first and deduplicate stale duplicates
+    seen_texts: set[str] = set()
+    recalled: list[dict[str, Any]] = []
+    for item in sorted(recalled_raw, key=lambda x: str(x.get("occurred_start") or x.get("source") or ""), reverse=True):
+        key = item.get("text", "").strip()[:90].lower()
+        if key and key not in seen_texts:
+            seen_texts.add(key)
+            recalled.append(item)
+
+    overdue_trends = compute_overdue_and_trends(patient)
+    doctor_mems = memory_manager.recall_doctor_style(doctor_id=doctor_id)
     return {
         "patient": patient,
+        "overdue_trends": overdue_trends,
         "recalled_memories": recalled,
-        "patient_reflection": patient_reflection,
+        "memory_stats": {
+            "stored": len(recalled),
+            "corrections_applied": len(doctor_mems),
+        },
     }
 
 
@@ -894,10 +920,12 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
         by_id = memory_manager.recall_patient_context(patient_id=patient["id"], query=f"{patient['id']} {req.message}")
         by_name = memory_manager.recall_patient_context(patient_id=patient["id"], query=f"{patient['name']} {req.message}")
         seen_mem = set()
-        for m in list(by_id) + list(by_name):
-            if m.text not in seen_mem:
-                seen_mem.add(m.text)
-                recalled_dicts.append(m.to_dict())
+        combined = [m.to_dict() for m in list(by_id) + list(by_name)]
+        for item in sorted(combined, key=lambda x: str(x.get("occurred_start") or x.get("source") or ""), reverse=True):
+            key = item.get("text", "").strip()[:90].lower()
+            if key and key not in seen_mem:
+                seen_mem.add(key)
+                recalled_dicts.append(item)
 
         gap_flags = detect_gaps_from_memories(recalled_dicts)
         overdue_trends = compute_overdue_and_trends(patient)
@@ -977,6 +1005,6 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
             memories_used=len(recalled_dicts),
         )
 
-        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'active_patient': {'id': patient['id'], 'name': patient['name']} if patient else None, 'recalled_count': len(recalled_dicts), 'recalled_memories': recalled_dicts[:10], 'applied_preferences': [m.get('text', '')[:100] for m in doctor_memories[:2]], 'followups': llm_client.build_followup_suggestions(patient)})}\n\n"
+        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'active_patient': {'id': patient['id'], 'name': patient['name']} if patient else None, 'recalled_count': len(recalled_dicts), 'recalled_memories': recalled_dicts[:10], 'memory_stats': {'stored': len(recalled_dicts), 'used': min(len(recalled_dicts), 5), 'corrections_applied': len(doctor_memories)}, 'applied_preferences': [m.get('text', '')[:100] for m in doctor_memories[:2]], 'followups': llm_client.build_followup_suggestions(patient)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

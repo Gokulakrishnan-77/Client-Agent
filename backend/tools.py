@@ -194,15 +194,17 @@ def detect_gaps_from_memories(recalled_memories: list[dict[str, Any]]) -> list[d
         # 1. Drug reactions
         for line in text.splitlines():
             lower = line.lower()
-            if "adverse drug reactions" in lower or "reaction" in lower or "nausea" in lower or "cough" in lower or "bronchospasm" in lower:
+            if "adverse drug reactions" in lower or "reaction" in lower or "nausea" in lower or "cough" in lower or "bronchospasm" in lower or "intolerance" in lower:
                 if "none" not in lower and "no adverse" not in lower:
                     key = f"rxn:{line.strip()[:60]}"
                     if key not in seen_keys:
                         seen_keys.add(key)
+                        is_allergy = any(w in lower for w in ("allergy", "allergic", "anaphylaxis", "urticaria", "rash"))
+                        is_high = is_allergy or "severe" in lower or "high-severity" in lower
                         flags.append({
                             "type": "drug_reaction",
-                            "severity": "high",
-                            "title": "Past Drug Reaction / Intolerance",
+                            "severity": "high" if is_high else "medium",
+                            "title": "Allergy / Reaction" if is_allergy else "Intolerance / Adverse Effect",
                             "detail": line.strip(),
                             "source": source,
                         })

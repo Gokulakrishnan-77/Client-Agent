@@ -326,10 +326,10 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
             "conditions": ["Type 2 Diabetes Mellitus", "Hypertension"],
             "medicines": [
                 {"name": "Telmisartan", "dose": "40mg OD", "status": "active", "start_date": "2026-04-10", "stop_date": "", "reason": "Hypertension"},
-                {"name": "Metformin", "dose": "500mg BD", "status": "stopped", "start_date": "2026-04-10", "stop_date": "2026-06-12", "reason": "Severe GI nausea"},
+                {"name": "Metformin", "dose": "500mg BD", "status": "stopped", "start_date": "2026-04-10", "stop_date": "2026-06-12", "reason": "GI intolerance (nausea)"},
                 {"name": "Glimepiride", "dose": "1mg OD", "status": "active", "start_date": "2026-06-12", "stop_date": "", "reason": "Glycemic control"},
             ],
-            "allergies": ["Metformin (severe GI nausea/vomiting)"],
+            "allergies": ["Metformin intolerance (GI nausea/vomiting)"],
             "visits": [
                 {"id": "v1", "date": "2026-04-10", "findings": "Thirst, fatigue", "vitals": {"BP": "146/92 mmHg"}, "labs": {"HbA1c": "8.4%"}, "decisions": "Started Metformin & Telmisartan"},
                 {"id": "v2", "date": "2026-06-12", "findings": "Severe nausea after Metformin", "vitals": {"BP": "134/86 mmHg"}, "labs": {"fasting glucose": "156 mg/dL"}, "decisions": "Stopped Metformin; ordered HbA1c"},
