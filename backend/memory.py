@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -25,6 +26,43 @@ from hindsight_client import Hindsight
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+
+def format_display_date(raw_date: str | None) -> str:
+    """Format YYYY-MM-DD as '9 Apr 2026', or 'date not stated' if missing."""
+    if not raw_date:
+        return "date not stated"
+    s = str(raw_date).strip()
+    if not s or s.lower() == "date not stated":
+        return "date not stated"
+    m = re.search(r"(20\d{2}-\d{2}-\d{2})", s)
+    if m:
+        try:
+            dt = datetime.strptime(m.group(1), "%Y-%m-%d")
+            return f"{dt.day} {dt.strftime('%b %Y')}"
+        except ValueError:
+            pass
+    return s
+
+
+def clean_memory_text(raw: str) -> str:
+    """
+    Strip internal Hindsight formatting fragments such as '| Where:', '| Involving:',
+    '| When:', '[visit (...)]', and '(patient p001)' from user-visible text.
+    """
+    if not raw:
+        return ""
+    text = str(raw)
+    # Remove structured retain prefix like "[visit] Patient p001 (Name) | Date: 2026-04-09 | "
+    text = re.sub(r"^\[[^\]]+\]\s*Patient\s+p\d+\s*\([^)]*\)\s*\|\s*Date:\s*[^|]+\|\s*", "", text, flags=re.IGNORECASE)
+    # Remove Hindsight metadata tails like "| When: ... | Where: ... | Involving: ..."
+    text = re.sub(r"\s*\|\s*(When|Where|Involving)\s*:.*$", "", text, flags=re.IGNORECASE)
+    # Remove inline "(patient p001)" or "[visit (2026-12-17)]"
+    text = re.sub(r"\(patient\s+p\d+\)", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\[[a-z_]+\s*\([^)]*\)\]", "", text, flags=re.IGNORECASE)
+    # Remove raw ISO paste dates if followed by nothing else, or format nicely
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
 
 
 @dataclass
@@ -196,6 +234,18 @@ class ClinicMemoryManager:
         self._known_banks.add(bank_id)
         return bank_id
 
+    def delete_patient_bank(self, patient_id: str) -> None:
+        """Delete a patient's Hindsight bank and clear fallback items."""
+        bank_id = self.patient_bank_id(patient_id)
+        self._known_banks.discard(bank_id)
+        self._fallback._items.pop(bank_id, None)
+        self._fallback._banks.pop(bank_id, None)
+        if self.mode == "hindsight" and self._client is not None:
+            try:
+                self._hindsight_client().delete_bank(bank_id=bank_id)
+            except Exception as exc:
+                logger.warning("delete_bank(%s) failed or bank absent: %s", bank_id, exc)
+
     def ensure_doctor_bank(self, doctor_id: str) -> str:
         bank_id = self.doctor_bank_id(doctor_id)
         if bank_id in self._known_banks:
@@ -216,6 +266,18 @@ class ClinicMemoryManager:
 
         self._known_banks.add(bank_id)
         return bank_id
+
+    def delete_patient_bank(self, patient_id: str) -> None:
+        """Delete a patient's Hindsight bank and clear fallback items."""
+        bank_id = self.patient_bank_id(patient_id)
+        self._known_banks.discard(bank_id)
+        self._fallback._items.pop(bank_id, None)
+        self._fallback._banks.pop(bank_id, None)
+        if self.mode == "hindsight" and self._client is not None:
+            try:
+                self._hindsight_client().delete_bank(bank_id=bank_id)
+            except Exception as exc:
+                logger.warning("delete_bank(%s) failed or bank absent: %s", bank_id, exc)
 
     def retain_visit(
         self,
@@ -326,14 +388,16 @@ class ClinicMemoryManager:
                     meta = getattr(item, "metadata", None) or {}
                     occurred = getattr(item, "occurred_start", None)
                     occurred_str = occurred.isoformat() if hasattr(occurred, "isoformat") else (str(occurred) if occurred else None)
-                    source = meta.get("source") or meta.get("visit_date") or (occurred_str[:10] if occurred_str else None) or getattr(item, "context", None) or "hindsight-memory"
+                    raw_source = meta.get("visit_date") or meta.get("source") or (occurred_str[:10] if occurred_str else None)
+                    disp_date = format_display_date(raw_source)
+                    cleaned_txt = clean_memory_text(str(getattr(item, "text", "")))
                     results.append(
                         RecalledMemory(
                             id=str(getattr(item, "id", "")),
-                            text=str(getattr(item, "text", "")),
+                            text=cleaned_txt,
                             type=str(getattr(item, "type", "experience")),
-                            source=str(source),
-                            occurred_start=occurred_str,
+                            source=f"Visit {disp_date}" if disp_date != "date not stated" else "date not stated",
+                            occurred_start=disp_date,
                             context=getattr(item, "context", None),
                             metadata=meta,
                             tags=list(getattr(item, "tags", None) or []),
@@ -344,7 +408,13 @@ class ClinicMemoryManager:
                 logger.error("Hindsight recall failed for %s: %s", bank_id, exc)
                 return []
 
-        return self._fallback.recall(bank_id=bank_id, query=query, max_tokens=max_tokens)
+        raw_list = self._fallback.recall(bank_id=bank_id, query=query, max_tokens=max_tokens)
+        for m in raw_list:
+            m.text = clean_memory_text(m.text)
+            disp = format_display_date(m.occurred_start or m.source)
+            m.occurred_start = disp
+            m.source = f"Visit {disp}" if disp != "date not stated" else "date not stated"
+        return raw_list
 
     def reflect_patient_summary(self, patient_id: str, query: str) -> dict[str, Any]:
         """Run Hindsight `reflect` over a patient's bank to synthesize continuity insights."""
@@ -454,29 +524,33 @@ class ClinicMemoryManager:
         fact_text: str,
         fact_date: str | None = None,
     ) -> dict[str, Any]:
-        """Retain an individual extracted clinical fact with patient_id, date, and type."""
+        """Retain an individual extracted clinical fact using the real event date (or 'date not stated')."""
         bank_id = self.ensure_patient_bank(patient_id, patient_name=patient_name)
-        d_str = fact_date or datetime.now(timezone.utc).date().isoformat()
-        ts = d_str if "T" in d_str else f"{d_str}T09:00:00Z"
-        content = f"[{fact_type}] Patient {patient_id} ({patient_name}) | Date: {d_str} | {fact_text}"
+        has_date = bool(fact_date and str(fact_date).strip() and str(fact_date).strip().lower() != "date not stated")
+        d_str = str(fact_date).strip()[:10] if has_date else "date not stated"
+        disp_date = format_display_date(d_str)
+        ts = f"{d_str}T09:00:00Z" if has_date and re.match(r"^20\d{2}-\d{2}-\d{2}$", d_str) else None
+        content = f"{fact_text} (Date: {disp_date})"
         metadata = {
             "patient_id": str(patient_id),
             "fact_type": str(fact_type),
-            "visit_date": str(d_str),
-            "source": f"{fact_type} ({d_str})",
+            "visit_date": d_str,
+            "source": f"Visit {disp_date}" if disp_date != "date not stated" else "date not stated",
         }
         tags = ["extracted-fact", fact_type, f"patient:{patient_id}"]
 
         if self.mode == "hindsight" and self._client is not None:
             try:
-                resp = self._hindsight_client().retain(
-                    bank_id=bank_id,
-                    content=content,
-                    timestamp=ts,
-                    context=fact_type,
-                    metadata=metadata,
-                    tags=tags,
-                )
+                kwargs: dict[str, Any] = {
+                    "bank_id": bank_id,
+                    "content": content,
+                    "context": fact_type,
+                    "metadata": metadata,
+                    "tags": tags,
+                }
+                if ts:
+                    kwargs["timestamp"] = ts
+                resp = self._hindsight_client().retain(**kwargs)
                 return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
             except Exception as exc:
                 logger.warning("Hindsight retain_extracted_fact failed for %s, storing in local fallback: %s", bank_id, exc)

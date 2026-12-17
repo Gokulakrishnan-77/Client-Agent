@@ -1,0 +1,58 @@
+[
+  {
+    "id": "conv-d3ab4a43",
+    "title": "Is Ramesh allergic to anything",
+    "updated_at": "2026-12-17T11:33:44.146426+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Is Ramesh allergic to anything"
+      },
+      {
+        "role": "assistant",
+        "content": "**Ramesh Kumar** (54y Male)\n- Routine diabetes review (12 Jun 2026)\n- Is Ramesh allergic to anything (17 Dec 2026)\n- Pending: HbA1c repeat test (due 15 Jul 2026)\nFor doctor review."
+      }
+    ]
+  },
+  {
+    "id": "conv-c5816df0",
+    "title": "What is Lakshmi Devi's age?",
+    "updated_at": "2026-12-17T11:33:33.888716+00:00",
+    "active_patient_id": "p002",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is Lakshmi Devi's age?"
+      },
+      {
+        "role": "assistant",
+        "content": "She is 48 years old. (Patient record lists age 48 as of 5 Mar 2026)"
+      },
+      {
+        "role": "user",
+        "content": "Will she be able to do any exercise"
+      },
+      {
+        "role": "assistant",
+        "content": "No exercise restriction is recorded in the chart.\n- Cold intolerance; TSH 11.2 mIU/L; Started Levothyroxine 75mcg (5 Mar 2026)\n- Hypothyroidism controlled; mild asthma with occasional wheeze; no exercise restriction recorded; TSH 3.1 mIU/L; Continue Levothyroxine 75mcg OD; keep Salbutamol available (4 Jun 2026)\nFor doctor review."
+      }
+    ]
+  },
+  {
+    "id": "conv-fdd95964",
+    "title": "What is patient 1 name",
+    "updated_at": "2026-12-17T11:33:24.891793+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is patient 1 name"
+      },
+      {
+        "role": "assistant",
+        "content": "Ramesh Kumar (p001)."
+      }
+    ]
+  }
+]

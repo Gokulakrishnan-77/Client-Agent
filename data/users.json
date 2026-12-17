@@ -61,5 +61,26 @@
     "email": "verify_ad6285@clinic.test",
     "doctor_id": "dr-dr-kavita-rao",
     "password_hash": "77616e68eb5e4a43b6a71cc62e451bac$d2f7828437219dce9f25e4315158bbb9e7745af7e70caa5c50ae1ead8ddec185"
+  },
+  {
+    "id": "u-6af8b5f4",
+    "name": "Dr. Meera Iyer",
+    "email": "aq_1effd9@clinic.test",
+    "doctor_id": "dr-dr-meera-iyer",
+    "password_hash": "7e76b007273440dcad0613bb06a68cf9$31cdea8c735f01d7de0f9c1319037bbe408f542e3d8834215ca881c2551d665b"
+  },
+  {
+    "id": "u-8db5e37b",
+    "name": "Dr. Meera Iyer",
+    "email": "aq_edbeb7@clinic.test",
+    "doctor_id": "dr-dr-meera-iyer",
+    "password_hash": "ca1338aa7fe94b39ba57f92f7150d034$2c56a5a8e479dbd5cfd21a9a72c3d59e185541aa9e2f23fd3e072498886b3c9f"
+  },
+  {
+    "id": "u-24362f7c",
+    "name": "Dr. Meera Iyer",
+    "email": "aq_777e11@clinic.test",
+    "doctor_id": "dr-dr-meera-iyer",
+    "password_hash": "739aac712e094b9b81784d689b0600cd$3b4ecf7fc23dc98924bfcd8a95910086fbd1f3e395a1ffc166498b62c1b56433"
   }
 ]

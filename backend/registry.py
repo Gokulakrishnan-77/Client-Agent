@@ -129,10 +129,21 @@ def resolve_patient(
             "candidates": [m[1] for m in scored_matches[:5]],
         }
 
-    # (b) Active patient in current conversation
+    # (b) Active patient in current conversation (resolve pronouns: he, she, his, her, the patient)
     if active_patient_id:
         active = next((p for p in patients if p["id"] == active_patient_id), None)
         if active:
+            p_sex = str(active.get("sex") or active.get("gender") or "").strip().lower()
+            asks_she = bool(re.search(r"\b(she|her|hers)\b", lower))
+            asks_he = bool(re.search(r"\b(he|him|his)\b", lower))
+            if (asks_she and p_sex == "male") or (asks_he and p_sex == "female"):
+                return {
+                    "status": "ambiguous",
+                    "method": "pronoun_sex_mismatch",
+                    "patient": None,
+                    "clarify_reason": f"The active patient is {active['name']} ({active.get('sex')}), which does not match the pronoun used. Which patient do you mean?",
+                    "candidates": patients[:6],
+                }
             return {"status": "resolved", "method": "active_patient", "patient": active, "candidates": []}
 
     # (c) Unclear -> ask clarifying question with clickable patient buttons
@@ -246,10 +257,10 @@ def merge_extracted_profile(
             target["allergies"].append(a)
             facts_count += 1
 
-    # Visit record
+    # Visit record (use event date from record, or 'date not stated' instead of today's paste date)
     visit = extracted.get("visit")
     if isinstance(visit, dict) and any(visit.get(k) for k in ("findings", "vitals", "labs", "decisions")):
-        v_date = visit.get("date") or date.today().isoformat()
+        v_date = visit.get("date") or "date not stated"
         target["visits"].append({
             "id": f"v-{uuid.uuid4().hex[:6]}",
             "date": v_date,

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "conv-674952b0",
+    "title": "Will she be able to do any exercise",
+    "updated_at": "2026-12-17T11:29:12.151810+00:00",
+    "active_patient_id": null,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Will she be able to do any exercise"
+      },
+      {
+        "role": "assistant",
+        "content": "Which patient are you asking about? Select one below:"
+      }
+    ]
+  },
+  {
+    "id": "conv-dae83e5d",
+    "title": "What is Lakshmi Devi's age?",
+    "updated_at": "2026-12-17T11:29:11.423340+00:00",
+    "active_patient_id": "p002",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is Lakshmi Devi's age?"
+      },
+      {
+        "role": "assistant",
+        "content": "### Lakshmi Devi (p002) \u2014 48y Female\n- Patient has controlled hypothyroidism and mild asthma with occasional wheeze. **[date not stated]**\n- Patient has no exercise restrictions. **[date not stated]**\n- Patient prefers receiving instructions in Telugu. **[date not stated]**\n- TSH recheck is due for the patient (p002) on 2026-09-08. **[Visit 8 Sep 2026]**\n\n**Proactive Alerts:**\n- **Intolerance / Adverse Effect**: Patient reports cold intolerance. *(Visit 5 Mar 2026)*\n- **Intolerance / Adverse Effect**: Patient (p002) reports cold intolerance. *(Visit 5 Mar 2026)*"
+      }
+    ]
+  },
+  {
+    "id": "conv-7410cc1d",
+    "title": "What is patient 1 name",
+    "updated_at": "2026-12-17T11:29:05.752257+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is patient 1 name"
+      },
+      {
+        "role": "assistant",
+        "content": "Ramesh Kumar (p001)."
+      }
+    ]
+  }
+]

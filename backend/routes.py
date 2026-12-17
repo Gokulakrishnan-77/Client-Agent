@@ -616,6 +616,16 @@ def api_demo_seed(request: Request) -> dict[str, Any]:
     return {"status": "seeded", "count": len(patients), "patients": patients}
 
 
+@router.post("/demo/reset-reload")
+def api_demo_reset_reload(request: Request) -> dict[str, Any]:
+    """Task 4: Delete memories for p001..p005 and reload clean synthetic records."""
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    reset_demo(doctor_id)
+    patients = seed_demo_patients(doctor_id, memory_manager)
+    return {"status": "reloaded", "count": len(patients), "patients": patients}
+
+
 @router.post("/demo/reset")
 def api_demo_reset(request: Request) -> dict[str, str]:
     user = get_current_user(request)
@@ -853,28 +863,30 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
         undo_token = f"undo-{uuid.uuid4().hex[:8]}"
         _UNDO_STORE[undo_token] = merged["undo_snapshot"]
 
-        # Retain each extracted fact into Hindsight with patient id, date, and type
-        today_str = datetime.now(timezone.utc).date().isoformat()
+        # Retain each extracted fact into Hindsight using event date (or None -> 'date not stated')
+        visit_obj = extracted.get("visit")
+        event_date = visit_obj.get("date") if isinstance(visit_obj, dict) and visit_obj.get("date") else None
         for cond in extracted.get("conditions") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "condition", str(cond), today_str)
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "condition", str(cond), event_date)
         for med in extracted.get("medicines") or []:
             m_desc = json.dumps(med) if isinstance(med, dict) else str(med)
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "medication", m_desc, today_str)
+            m_date = med.get("start_date") or med.get("stop_date") or event_date if isinstance(med, dict) else event_date
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "medication", m_desc, m_date)
         for alg in extracted.get("allergies_reactions") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "allergy_reaction", str(alg), today_str)
-        visit_obj = extracted.get("visit")
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "allergy_reaction", str(alg), event_date)
         if isinstance(visit_obj, dict) and any(visit_obj.get(k) for k in ("findings", "vitals", "labs", "decisions")):
             memory_manager.retain_extracted_fact(
                 patient["id"],
                 patient["name"],
                 "visit",
                 json.dumps(visit_obj),
-                visit_obj.get("date") or today_str,
+                event_date,
             )
         for pitem in extracted.get("pending_tests_followups") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "pending_item", json.dumps(pitem), today_str)
+            p_date = pitem.get("due_date") or event_date if isinstance(pitem, dict) else event_date
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "pending_item", json.dumps(pitem), p_date)
         for pref in extracted.get("preferences") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "preference", str(pref), today_str)
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "preference", str(pref), event_date)
 
         # Proactive impact checks on newly entered findings
         overdue_check = compute_overdue_and_trends(patient)
@@ -903,12 +915,22 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
                 _save_conversations(uid, latest)
                 break
 
-    # Check if general non-patient query (style reflection, list patients, direct tool check)
+    # Check if general non-patient query (style reflection, list patients, direct tool check, cross-patient overdue)
     msg_lower = req.message.lower()
     is_general_query = any(
         k in msg_lower
-        for k in ("my style", "learned about me", "list all patients", "list patients", "check interaction between", "evaluate an hba1c")
+        for k in (
+            "my style", "learned about me", "list all patients", "list patients",
+            "check interaction between", "evaluate an hba1c",
+            "which patients", "overdue for test", "overdue tests",
+        )
     )
+
+    all_registry_patients = load_registry(doctor_id)
+    other_patient_names = [
+        p["name"].lower() for p in all_registry_patients
+        if patient and p["id"] != patient["id"]
+    ]
 
     recalled_dicts: list[dict[str, Any]] = []
     gap_flags: list[dict[str, Any]] = []
@@ -922,6 +944,12 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
         seen_mem = set()
         combined = [m.to_dict() for m in list(by_id) + list(by_name)]
         for item in sorted(combined, key=lambda x: str(x.get("occurred_start") or x.get("source") or ""), reverse=True):
+            txt_lower = item.get("text", "").lower()
+            meta_pid = (item.get("metadata") or {}).get("patient_id")
+            if meta_pid and str(meta_pid).lower() != patient["id"].lower():
+                continue
+            if any(other_name in txt_lower for other_name in other_patient_names):
+                continue
             key = item.get("text", "").strip()[:90].lower()
             if key and key not in seen_mem:
                 seen_mem.add(key)
@@ -949,9 +977,9 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
         if extraction_event:
             yield f"data: {json.dumps({'extraction': extraction_event})}\n\n"
 
-        # Task 1c: If ambiguous and not a general query, ask short clarifying question with clickable buttons
+        # Task 1c / Task 5: If ambiguous or pronoun sex mismatch, ask short clarifying question with clickable buttons
         if patient is None and not is_general_query and resolution.get("candidates"):
-            clarify = "Which patient are you asking about? Select one below:"
+            clarify = resolution.get("clarify_reason") or "Which patient are you asking about? Select one below:"
             yield f"data: {json.dumps({'token': clarify})}\n\n"
             latest_convs = _load_conversations(uid)
             for c in latest_convs:
@@ -974,6 +1002,7 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
             tool_checks=tool_checks,
             overdue_trends=overdue_trends,
             proactive_impacts=proactive_impacts,
+            all_patients=all_registry_patients,
         ):
             full_reply_parts.append(token)
             yield f"data: {json.dumps({'token': token})}\n\n"

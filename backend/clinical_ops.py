@@ -315,7 +315,16 @@ def get_audit_logs(doctor_id: str) -> list[dict[str, Any]]:
 
 
 def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> list[dict[str, Any]]:
-    """Seed 4 synthetic patients (including Ramesh Kumar p001 and Lakshmi Devi p002) for Demo Mode."""
+    """
+    Reset banks p001..p005 and load clean, non-contaminated synthetic records:
+    - Ramesh Kumar (p001): HbA1c 8.9%, Metformin nausea (2026-04-09), no known allergies, overdue HbA1c
+    - Lakshmi Devi (p002): Hypothyroidism controlled (TSH 3.1, 2026-06-04), mild asthma with occasional wheeze,
+      Salbutamol PRN, NO metformin entry, NO exercise restriction
+    - Arvind Iyer (p003) & Priya Nair (p004)
+    """
+    for pid in ("p001", "p002", "p003", "p004", "p005"):
+        memory_manager.delete_patient_bank(pid)
+
     demo_patients = [
         {
             "id": "p001",
@@ -325,20 +334,21 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
             "sex": "Male",
             "conditions": ["Type 2 Diabetes Mellitus", "Hypertension"],
             "medicines": [
-                {"name": "Telmisartan", "dose": "40mg OD", "status": "active", "start_date": "2026-04-10", "stop_date": "", "reason": "Hypertension"},
-                {"name": "Metformin", "dose": "500mg BD", "status": "stopped", "start_date": "2026-04-10", "stop_date": "2026-06-12", "reason": "GI intolerance (nausea)"},
+                {"name": "Telmisartan", "dose": "40mg OD", "status": "active", "start_date": "2026-04-09", "stop_date": "", "reason": "Hypertension"},
+                {"name": "Metformin", "dose": "500mg BD", "status": "stopped", "start_date": "2026-04-09", "stop_date": "2026-04-09", "reason": "Caused nausea (side effect)"},
                 {"name": "Glimepiride", "dose": "1mg OD", "status": "active", "start_date": "2026-06-12", "stop_date": "", "reason": "Glycemic control"},
             ],
-            "allergies": ["Metformin intolerance (GI nausea/vomiting)"],
+            "allergies": [],
+            "side_effects": ["Metformin caused nausea (2026-04-09) - side effect, not an allergy"],
             "visits": [
-                {"id": "v1", "date": "2026-04-10", "findings": "Thirst, fatigue", "vitals": {"BP": "146/92 mmHg"}, "labs": {"HbA1c": "8.4%"}, "decisions": "Started Metformin & Telmisartan"},
-                {"id": "v2", "date": "2026-06-12", "findings": "Severe nausea after Metformin", "vitals": {"BP": "134/86 mmHg"}, "labs": {"fasting glucose": "156 mg/dL"}, "decisions": "Stopped Metformin; ordered HbA1c"},
+                {"id": "v1", "date": "2026-04-09", "findings": "Metformin caused nausea; stopped Metformin", "vitals": {"BP": "146/92 mmHg"}, "labs": {"HbA1c": "8.9%"}, "decisions": "Stopped Metformin due to nausea; continued Telmisartan"},
+                {"id": "v2", "date": "2026-06-12", "findings": "Routine diabetes review", "vitals": {"BP": "134/86 mmHg"}, "labs": {"fasting glucose": "156 mg/dL"}, "decisions": "Started Glimepiride 1mg OD; ordered repeat HbA1c"},
             ],
             "pending_items": [
                 {"item": "HbA1c repeat test", "due_date": "2026-07-15", "status": "pending"},
             ],
             "preferences": ["Prefers Marathi explanations", "Prefers morning slots"],
-            "safety_notes": ["Avoid immediate-release Metformin"],
+            "safety_notes": ["Metformin caused nausea (2026-04-09)"],
             "adherence_problems": ["Missed September follow-up due to travel"],
         },
         {
@@ -347,21 +357,22 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
             "aliases": _build_default_aliases("p002", "Lakshmi Devi"),
             "age": 48,
             "sex": "Female",
-            "conditions": ["Hypothyroidism", "Osteopenia"],
+            "conditions": ["Hypothyroidism", "Mild Asthma"],
             "medicines": [
                 {"name": "Levothyroxine", "dose": "75mcg OD", "status": "active", "start_date": "2026-03-05", "stop_date": "", "reason": "Hypothyroidism"},
-                {"name": "Calcium Carbonate", "dose": "500mg OD", "status": "active", "start_date": "2026-06-08", "stop_date": "", "reason": "Osteopenia"},
+                {"name": "Salbutamol", "dose": "100mcg PRN", "status": "active", "start_date": "2026-06-04", "stop_date": "", "reason": "Occasional wheeze"},
             ],
             "allergies": [],
+            "side_effects": [],
             "visits": [
                 {"id": "v1", "date": "2026-03-05", "findings": "Cold intolerance", "vitals": {"BP": "120/78 mmHg"}, "labs": {"TSH": "11.2 mIU/L"}, "decisions": "Started Levothyroxine 75mcg"},
-                {"id": "v2", "date": "2026-06-08", "findings": "Taking calcium with morning tea", "vitals": {"BP": "122/80 mmHg"}, "labs": {"TSH": "6.8 mIU/L"}, "decisions": "Calcium blocks levothyroxine absorption; separate by 4 hours"},
+                {"id": "v2", "date": "2026-06-04", "findings": "Hypothyroidism controlled; mild asthma with occasional wheeze; no exercise restriction recorded", "vitals": {"BP": "120/78 mmHg"}, "labs": {"TSH": "3.1 mIU/L"}, "decisions": "Continue Levothyroxine 75mcg OD; keep Salbutamol available"},
             ],
             "pending_items": [
                 {"item": "TSH recheck", "due_date": "2026-09-08", "status": "pending"},
             ],
             "preferences": ["Prefers Telugu instructions"],
-            "safety_notes": ["Space Levothyroxine and Calcium Carbonate by 4 hours"],
+            "safety_notes": ["Keep Salbutamol available for occasional wheeze"],
             "adherence_problems": [],
         },
         {
@@ -376,6 +387,7 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
                 {"name": "Ibuprofen", "dose": "400mg SOS", "status": "stopped", "start_date": "2026-06-18", "stop_date": "2026-09-22", "reason": "Worsened creatinine"},
             ],
             "allergies": ["Enalapril (dry cough)"],
+            "side_effects": [],
             "visits": [
                 {"id": "v1", "date": "2026-09-22", "findings": "Pedal edema after Ibuprofen", "vitals": {"BP": "142/88 mmHg"}, "labs": {"creatinine": "1.6 mg/dL"}, "decisions": "Strictly avoid NSAIDs"},
             ],
@@ -398,6 +410,7 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
                 {"name": "Salbutamol", "dose": "100mcg PRN", "status": "active", "start_date": "2026-04-20", "stop_date": "", "reason": "Rescue"},
             ],
             "allergies": ["Aspirin (wheezing)"],
+            "side_effects": [],
             "visits": [
                 {"id": "v1", "date": "2026-07-22", "findings": "Frequent headaches", "vitals": {"BP": "118/76 mmHg"}, "labs": {}, "decisions": "Avoid propranolol due to asthma"},
             ],
@@ -421,11 +434,13 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
                 fact_date=v["date"],
             )
         for alg in p["allergies"]:
-            memory_manager.retain_extracted_fact(p["id"], p["name"], "allergy_reaction", alg, "2026-06-12")
+            memory_manager.retain_extracted_fact(p["id"], p["name"], "allergy_reaction", alg, p["visits"][0]["date"] if p["visits"] else None)
+        for se in p.get("side_effects", []):
+            memory_manager.retain_extracted_fact(p["id"], p["name"], "side_effect", se, p["visits"][0]["date"] if p["visits"] else None)
         for pend in p["pending_items"]:
             memory_manager.retain_extracted_fact(p["id"], p["name"], "pending_item", f"{pend['item']} (due {pend['due_date']})", pend["due_date"])
         for pref in p["preferences"]:
-            memory_manager.retain_extracted_fact(p["id"], p["name"], "preference", pref, "2026-06-12")
+            memory_manager.retain_extracted_fact(p["id"], p["name"], "preference", pref, p["visits"][0]["date"] if p["visits"] else None)
     return demo_patients
 
 
