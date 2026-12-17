@@ -1,0 +1,47 @@
+[
+  {
+    "id": "aud-466189",
+    "time": "2026-12-17T12:05:37.924340+00:00",
+    "user": "aq_777e11@clinic.test",
+    "patient": "General",
+    "question": "Which patients are overdue for tests",
+    "memories_used": 0,
+    "tools_called": []
+  },
+  {
+    "id": "aud-d0465c",
+    "time": "2026-12-17T12:05:37.108027+00:00",
+    "user": "aq_777e11@clinic.test",
+    "patient": "Ramesh Kumar (p001)",
+    "question": "Is Ramesh allergic to anything",
+    "memories_used": 27,
+    "tools_called": []
+  },
+  {
+    "id": "aud-d3e50d",
+    "time": "2026-12-17T12:05:33.404291+00:00",
+    "user": "aq_777e11@clinic.test",
+    "patient": "Lakshmi Devi (p002)",
+    "question": "Will she be able to do any exercise",
+    "memories_used": 19,
+    "tools_called": []
+  },
+  {
+    "id": "aud-eb86b9",
+    "time": "2026-12-17T12:05:28.494240+00:00",
+    "user": "aq_777e11@clinic.test",
+    "patient": "Lakshmi Devi (p002)",
+    "question": "What is Lakshmi Devi's age?",
+    "memories_used": 19,
+    "tools_called": []
+  },
+  {
+    "id": "aud-fb3769",
+    "time": "2026-12-17T12:05:23.651713+00:00",
+    "user": "aq_777e11@clinic.test",
+    "patient": "Ramesh Kumar (p001)",
+    "question": "What is patient 1 name",
+    "memories_used": 27,
+    "tools_called": []
+  }
+]

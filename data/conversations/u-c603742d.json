@@ -1,0 +1,18 @@
+[
+  {
+    "id": "conv-d957de72",
+    "title": "Summarize Ramesh Kulkarni (p001) drug reactions.",
+    "updated_at": "2026-12-17T12:06:28.731270+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarize Ramesh Kulkarni (p001) drug reactions."
+      },
+      {
+        "role": "assistant",
+        "content": "**Ramesh Kulkarni** (?y )\nFor doctor review."
+      }
+    ]
+  }
+]

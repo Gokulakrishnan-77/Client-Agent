@@ -82,5 +82,12 @@
     "email": "aq_777e11@clinic.test",
     "doctor_id": "dr-dr-meera-iyer",
     "password_hash": "739aac712e094b9b81784d689b0600cd$3b4ecf7fc23dc98924bfcd8a95910086fbd1f3e395a1ffc166498b62c1b56433"
+  },
+  {
+    "id": "u-c603742d",
+    "name": "Dr. Vikram Rao",
+    "email": "doc_211b57@clinic.test",
+    "doctor_id": "dr-dr-vikram-rao",
+    "password_hash": "b7948bf0da2e4d3a81be766c1e833563$f91e35dbb02f03e276c8241bec46bef13e97bd7d9f733a1d2fd03d1db35d3b3e"
   }
 ]

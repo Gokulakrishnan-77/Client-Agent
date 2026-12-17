@@ -29,7 +29,7 @@ def test_memory_retain_recall_reflect_and_corrections():
     recalled = mgr.recall_patient_context("p001", "Metformin nausea HbA1c")
     assert len(recalled) >= 1
     assert "Metformin" in recalled[0].text
-    assert recalled[0].source == "Visit 2026-08-15"
+    assert recalled[0].source == "Visit 15 Aug 2026"
 
     # Reflect
     ref = mgr.reflect_patient_summary("p001", "Summarize reactions and pending tests")

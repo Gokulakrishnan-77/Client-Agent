@@ -1,0 +1,74 @@
+[
+  {
+    "id": "conv-99dda772",
+    "title": "Which patients are overdue for tests",
+    "updated_at": "2026-12-17T12:05:37.908606+00:00",
+    "active_patient_id": null,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Which patients are overdue for tests"
+      },
+      {
+        "role": "assistant",
+        "content": "- **Ramesh Kumar**: HbA1c repeat test (due 15 Jul 2026)\n- **Lakshmi Devi**: TSH recheck (due 8 Sep 2026)\n- **Arvind Iyer**: Serum Creatinine & Electrolytes (due 22 Oct 2026)\n- **Priya Nair**: Peak Flow Monitoring (due 25 Nov 2026)"
+      }
+    ]
+  },
+  {
+    "id": "conv-5a1907d3",
+    "title": "Is Ramesh allergic to anything",
+    "updated_at": "2026-12-17T12:05:37.095001+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Is Ramesh allergic to anything"
+      },
+      {
+        "role": "assistant",
+        "content": "No known allergies recorded. Note: Metformin caused nausea (9 Apr 2026), which is a side effect, not an allergy."
+      }
+    ]
+  },
+  {
+    "id": "conv-01b56438",
+    "title": "What is Lakshmi Devi's age?",
+    "updated_at": "2026-12-17T12:05:33.388359+00:00",
+    "active_patient_id": "p002",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is Lakshmi Devi's age?"
+      },
+      {
+        "role": "assistant",
+        "content": "She is 48 years old."
+      },
+      {
+        "role": "user",
+        "content": "Will she be able to do any exercise"
+      },
+      {
+        "role": "assistant",
+        "content": "Yes, she can exercise; there are no recorded exercise restrictions. (4 Jun 2026 \u2013 visit notes show no exercise restriction) (5 Mar 2026 \u2013 mild asthma with occasional wheeze only)."
+      }
+    ]
+  },
+  {
+    "id": "conv-9ec1f959",
+    "title": "What is patient 1 name",
+    "updated_at": "2026-12-17T12:05:23.650256+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is patient 1 name"
+      },
+      {
+        "role": "assistant",
+        "content": "Ramesh Kumar (p001)."
+      }
+    ]
+  }
+]
