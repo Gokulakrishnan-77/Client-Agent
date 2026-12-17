@@ -5,5 +5,19 @@
     "email": "doc_a22b7d@clinic.test",
     "doctor_id": "dr-dr-vikram-rao",
     "password_hash": "1637d298d68c431ab516c99e4029b3c2$5c88df0f05042e66c894eaf3ed473c05f5ac67c5e1fef1a8538794eea9a5db31"
+  },
+  {
+    "id": "u-4e6c70b9",
+    "name": "Dr. Vikram Rao",
+    "email": "doc_4e7ed9@clinic.test",
+    "doctor_id": "dr-dr-vikram-rao",
+    "password_hash": "d8dadd496acd438ca5e410639cfae627$31094a02d76ab972601a95b65e72ae47a32d45772f221dfc71b50dd370abbb51"
+  },
+  {
+    "id": "u-caeb8267",
+    "name": "Dr. Priya Nair",
+    "email": "doc_8eddbf@clinic.test",
+    "doctor_id": "dr-dr-priya-nair",
+    "password_hash": "fb8ba7fecf32469f86ef767d8c6d492f$ee70180570902a1364a09036ca0f644231a73942bd8a8f1f187c128bb79f9800"
   }
 ]

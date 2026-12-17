@@ -1,0 +1,18 @@
+[
+  {
+    "id": "conv-0a58925a",
+    "title": "Summarize Ramesh Kulkarni (p001) drug reactions.",
+    "updated_at": "2026-12-17T09:05:35.069450+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarize Ramesh Kulkarni (p001) drug reactions."
+      },
+      {
+        "role": "assistant",
+        "content": "**Ramesh Kulkarni (p001) \u2013 Documented Drug Reactions**\n\n| Date | Drug | Reaction / Note | Source |\n|------|------|-----------------|--------|\n| 2026\u201106\u201112 | Metformin | Persistent nausea, upper abdominal discomfort, dizziness; severe nausea and vomiting leading to discontinuation. | Visit 2026\u201106\u201112 |\n| 2026\u201110\u201105 | Metformin | Documented allergy causing GI nausea; mild morning fatigue reported. | Visit 2026\u201110\u201105 |\n\n**Proactive points**\n\n- **Avoid Metformin** \u2013 high\u2011severity intolerance documented; consider alternative glucose\u2011lowering agents.  \n- **Flag for future prescribing** \u2013 ensure any new medication list is checked for cross\u2011reactivity with Metformin\u2011related GI intolerance."
+      }
+    ]
+  }
+]

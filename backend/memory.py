@@ -439,3 +439,68 @@ class ClinicMemoryManager:
                 return []
 
         return self._fallback.recall(bank_id=bank_id, query=query, max_tokens=1024)
+
+    def retain_extracted_fact(
+        self,
+        patient_id: str,
+        patient_name: str,
+        fact_type: str,
+        fact_text: str,
+        fact_date: str | None = None,
+    ) -> dict[str, Any]:
+        """Retain an individual extracted clinical fact with patient_id, date, and type."""
+        bank_id = self.ensure_patient_bank(patient_id, patient_name=patient_name)
+        d_str = fact_date or datetime.now(timezone.utc).date().isoformat()
+        ts = d_str if "T" in d_str else f"{d_str}T09:00:00Z"
+        content = f"[{fact_type}] Patient {patient_id} ({patient_name}) | Date: {d_str} | {fact_text}"
+        metadata = {
+            "patient_id": str(patient_id),
+            "fact_type": str(fact_type),
+            "visit_date": str(d_str),
+            "source": f"{fact_type} ({d_str})",
+        }
+        tags = ["extracted-fact", fact_type, f"patient:{patient_id}"]
+
+        if self.mode == "hindsight" and self._client is not None:
+            resp = self._hindsight_client().retain(
+                bank_id=bank_id,
+                content=content,
+                timestamp=ts,
+                context=fact_type,
+                metadata=metadata,
+                tags=tags,
+            )
+            return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
+
+        resp = self._fallback.retain(
+            bank_id=bank_id,
+            content=content,
+            timestamp=ts,
+            context=fact_type,
+            metadata=metadata,
+            tags=tags,
+        )
+        return {"status": "retained", "mode": "local_fallback", "bank_id": bank_id, "response": resp}
+
+    def reflect_doctor_style(
+        self,
+        doctor_id: str,
+        query: str = "What have you learned about this doctor's clinical style, preferred drugs, note format, and answer length?",
+    ) -> dict[str, Any]:
+        """Run Hindsight `reflect` on `doctor-<id>` to summarize learned preferences."""
+        bank_id = self.ensure_doctor_bank(doctor_id)
+        if self.mode == "hindsight" and self._client is not None:
+            try:
+                resp = self._hindsight_client().reflect(bank_id=bank_id, query=query, budget="low", include_facts=True)
+                return {
+                    "text": getattr(resp, "text", "") or "No doctor preferences learned yet.",
+                    "based_on": getattr(resp, "based_on", None) or [],
+                    "mode": "hindsight",
+                }
+            except Exception as exc:
+                logger.error("Hindsight doctor reflect failed for %s: %s", bank_id, exc)
+                return {"text": "No doctor preferences learned yet.", "based_on": [], "mode": "hindsight"}
+
+        res = self._fallback.reflect(bank_id=bank_id, query=query)
+        res["mode"] = "local_fallback"
+        return res

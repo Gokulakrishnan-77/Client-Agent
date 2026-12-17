@@ -1,0 +1,49 @@
+[
+  {
+    "id": "p001",
+    "name": "Ramesh Kumar",
+    "aliases": [
+      "kumar",
+      "mr kumar",
+      "mr. kumar",
+      "mrs. kumar",
+      "ms. kumar",
+      "p001",
+      "patient #1",
+      "patient 1",
+      "ramesh",
+      "ramesh kumar"
+    ],
+    "age": 54,
+    "sex": "Male",
+    "conditions": [],
+    "medicines": [],
+    "allergies": [
+      "Metformin - nausea"
+    ],
+    "visits": [
+      {
+        "id": "v-be535f",
+        "date": "2026-12-17",
+        "findings": "BP 148/92, HbA1c 8.2%",
+        "vitals": {
+          "BP": "148/92"
+        },
+        "labs": {
+          "HbA1c": "8.2%"
+        },
+        "decisions": ""
+      }
+    ],
+    "pending_items": [
+      {
+        "item": "HbA1c",
+        "due_date": "2026-07-01",
+        "status": "pending"
+      }
+    ],
+    "preferences": [],
+    "safety_notes": [],
+    "adherence_problems": []
+  }
+]

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "p001",
+    "name": "Ramesh Kulkarni",
+    "aliases": [
+      "kulkarni",
+      "mr kulkarni",
+      "mr. kulkarni",
+      "mrs. kulkarni",
+      "ms. kulkarni",
+      "p001",
+      "patient #1",
+      "patient 1",
+      "ramesh",
+      "ramesh kulkarni"
+    ],
+    "age": null,
+    "sex": null,
+    "conditions": [],
+    "medicines": [],
+    "allergies": [],
+    "visits": [],
+    "pending_items": [],
+    "preferences": [],
+    "safety_notes": [],
+    "adherence_problems": []
+  }
+]

@@ -26,10 +26,19 @@ from backend.auth import (
 )
 from backend.llm import ClinicLLM
 from backend.memory import ClinicMemoryManager
+from backend.registry import (
+    compute_overdue_and_trends,
+    get_patient_by_id,
+    load_registry,
+    merge_extracted_profile,
+    resolve_patient,
+    save_registry,
+)
 from backend.tools import check_interaction, detect_gaps_from_memories, lab_range_check
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "patients.json"
 CONV_DIR = Path(__file__).resolve().parent.parent / "data" / "conversations"
+_UNDO_STORE: dict[str, list[dict[str, Any]]] = {}
 
 router = APIRouter(prefix="/api")
 
@@ -389,6 +398,116 @@ def _match_patient_from_text(text: str) -> dict[str, Any] | None:
 class ChatStreamRequest(BaseModel):
     conversation_id: str | None = None
     message: str = Field(..., min_length=1)
+    active_patient_id: str | None = None
+
+
+class ActivePatientRequest(BaseModel):
+    patient_id: str | None = None
+
+
+class UndoExtractionRequest(BaseModel):
+    undo_token: str
+
+
+class DoctorFeedbackRequest(BaseModel):
+    rating: str  # "up" | "down" | "edit"
+    message_content: str
+    correction_text: str = ""
+    context_note: str = ""
+
+
+@router.get("/registry/patients")
+def list_registry_patients(request: Request) -> list[dict[str, Any]]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    return load_registry(doctor_id)
+
+
+@router.get("/registry/patients/{patient_id}/snapshot")
+def get_patient_snapshot(patient_id: str, request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    patient = get_patient_by_id(doctor_id, patient_id)
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found in registry")
+
+    recalled_id = memory_manager.recall_patient_context(
+        patient_id=patient["id"],
+        query=f"{patient['id']} {patient['name']} medicines allergies pending overdue labs visits preferences",
+    )
+    recalled_dicts = [m.to_dict() for m in recalled_id]
+    overdue_trends = compute_overdue_and_trends(patient)
+
+    meds = [
+        m.get("name", "")
+        for m in patient.get("medicines", [])
+        if str(m.get("status", "active")).lower() != "stopped"
+    ]
+    tool_checks = []
+    for i in range(len(meds)):
+        for j in range(i + 1, len(meds)):
+            chk = check_interaction(meds[i], meds[j])
+            if chk["has_interaction"]:
+                tool_checks.append(chk)
+
+    snapshot_text = llm_client.generate_patient_snapshot(
+        patient=patient,
+        recalled_memories=recalled_dicts,
+        overdue_trends=overdue_trends,
+        tool_checks=tool_checks,
+    )
+    return {
+        "patient": patient,
+        "snapshot": snapshot_text,
+        "overdue_trends": overdue_trends,
+        "tool_checks": tool_checks,
+        "followups": llm_client.build_followup_suggestions(patient),
+    }
+
+
+@router.post("/extraction/undo")
+def undo_extraction(req: UndoExtractionRequest, request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    snapshot = _UNDO_STORE.pop(req.undo_token, None)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Undo snapshot expired or not found")
+    save_registry(doctor_id, snapshot)
+    return {"status": "undone", "patients": snapshot}
+
+
+@router.post("/doctor/feedback")
+def doctor_feedback(req: DoctorFeedbackRequest, request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+
+    if req.rating == "up":
+        corr_text = f"Doctor liked this response style/format: {req.message_content[:260]}"
+        category = "positive_style"
+    elif req.rating == "down":
+        corr_text = req.correction_text.strip() or f"Doctor disliked this response (too verbose or unhelpful): {req.message_content[:200]}"
+        category = "negative_feedback"
+    else:
+        corr_text = req.correction_text.strip()
+        category = "doctor_edit"
+
+    retained = memory_manager.retain_doctor_correction(
+        doctor_id=doctor_id,
+        original_suggestion=req.message_content[:260],
+        corrected_text=corr_text,
+        context_note=req.context_note,
+        category=category,
+    )
+    learned = memory_manager.reflect_doctor_style(doctor_id=doctor_id)
+    return {"status": "saved", "retained": retained, "learned": learned}
+
+
+@router.get("/doctor/learned")
+def get_doctor_learned(request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    learned = memory_manager.reflect_doctor_style(doctor_id=doctor_id)
+    return {"doctor_id": doctor_id, **learned}
 
 
 @router.get("/conversations")
@@ -442,6 +561,19 @@ def delete_conversation(conv_id: str, request: Request) -> dict[str, str]:
     return {"status": "deleted"}
 
 
+@router.post("/conversations/{conv_id}/active-patient")
+def set_conversation_active_patient(conv_id: str, req: ActivePatientRequest, request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    uid = user["id"] if user else "guest"
+    convs = _load_conversations(uid)
+    for c in convs:
+        if c["id"] == conv_id:
+            c["active_patient_id"] = req.patient_id
+            _save_conversations(uid, convs)
+            return {"status": "updated", "active_patient_id": req.patient_id}
+    raise HTTPException(status_code=404, detail="Conversation not found")
+
+
 @router.post("/chat/stream")
 def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
     seed_fallback_if_needed()
@@ -456,42 +588,124 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
             "id": req.conversation_id or f"conv-{uuid.uuid4().hex[:8]}",
             "title": req.message.strip()[:48] + ("..." if len(req.message.strip()) > 48 else ""),
             "updated_at": datetime.now(timezone.utc).isoformat(),
+            "active_patient_id": req.active_patient_id,
             "messages": [],
         }
         convs.insert(0, conv)
-    elif not conv.get("messages"):
-        conv["title"] = req.message.strip()[:48] + ("..." if len(req.message.strip()) > 48 else "")
+    else:
+        if not conv.get("messages"):
+            conv["title"] = req.message.strip()[:48] + ("..." if len(req.message.strip()) > 48 else "")
+        if req.active_patient_id:
+            conv["active_patient_id"] = req.active_patient_id
 
     history = list(conv.get("messages", []))
     conv.setdefault("messages", []).append({"role": "user", "content": req.message})
     conv["updated_at"] = datetime.now(timezone.utc).isoformat()
     _save_conversations(uid, convs)
 
-    # Recall Hindsight memories if a patient is mentioned (or check prior messages for patient context)
-    patient = _match_patient_from_text(req.message)
-    if patient is None:
-        for prev in reversed(history):
-            patient = _match_patient_from_text(prev.get("content", ""))
-            if patient:
+    active_pid = req.active_patient_id or conv.get("active_patient_id")
+
+    # Task 1: Resolve patient (a) explicit id/name/alias, (b) active patient, (c) clarifying buttons
+    resolution = resolve_patient(doctor_id, req.message, active_patient_id=active_pid)
+    patient = resolution.get("patient")
+
+    # Task 2: Automatic extraction from everything the doctor enters
+    extracted = llm_client.extract_clinical_facts(req.message, active_patient=patient)
+    extraction_event: dict[str, Any] | None = None
+    proactive_impacts: list[str] = []
+
+    if extracted:
+        merged = merge_extracted_profile(
+            doctor_id=doctor_id,
+            extracted=extracted,
+            fallback_patient_id=patient["id"] if patient else None,
+        )
+        patient = merged["patient"]
+        undo_token = f"undo-{uuid.uuid4().hex[:8]}"
+        _UNDO_STORE[undo_token] = merged["undo_snapshot"]
+
+        # Retain each extracted fact into Hindsight with patient id, date, and type
+        today_str = datetime.now(timezone.utc).date().isoformat()
+        for cond in extracted.get("conditions") or []:
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "condition", str(cond), today_str)
+        for med in extracted.get("medicines") or []:
+            m_desc = json.dumps(med) if isinstance(med, dict) else str(med)
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "medication", m_desc, today_str)
+        for alg in extracted.get("allergies_reactions") or []:
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "allergy_reaction", str(alg), today_str)
+        visit_obj = extracted.get("visit")
+        if isinstance(visit_obj, dict) and any(visit_obj.get(k) for k in ("findings", "vitals", "labs", "decisions")):
+            memory_manager.retain_extracted_fact(
+                patient["id"],
+                patient["name"],
+                "visit",
+                json.dumps(visit_obj),
+                visit_obj.get("date") or today_str,
+            )
+        for pitem in extracted.get("pending_tests_followups") or []:
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "pending_item", json.dumps(pitem), today_str)
+        for pref in extracted.get("preferences") or []:
+            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "preference", str(pref), today_str)
+
+        # Proactive impact checks on newly entered findings
+        overdue_check = compute_overdue_and_trends(patient)
+        for od in overdue_check.get("overdue", [])[:2]:
+            proactive_impacts.append(f"Overdue item on file: {od['item']} (due {od.get('due_date', '?')})")
+        for alg in patient.get("allergies", []):
+            for med in extracted.get("medicines") or []:
+                m_name = med.get("name", "") if isinstance(med, dict) else str(med)
+                if m_name and m_name.split()[0].lower() in alg.lower():
+                    proactive_impacts.append(f"Safety conflict: {m_name} matches documented allergy/reaction ({alg})")
+
+        extraction_event = {
+            "saved_count": merged["facts_added"],
+            "patient_id": patient["id"],
+            "patient_name": patient["name"],
+            "undo_token": undo_token,
+            "impacts": proactive_impacts,
+        }
+
+    # Update conversation active patient if resolved
+    if patient:
+        latest = _load_conversations(uid)
+        for c in latest:
+            if c["id"] == conv["id"]:
+                c["active_patient_id"] = patient["id"]
+                _save_conversations(uid, latest)
                 break
+
+    # Check if general non-patient query (style reflection, list patients, direct tool check)
+    msg_lower = req.message.lower()
+    is_general_query = any(
+        k in msg_lower
+        for k in ("my style", "learned about me", "list all patients", "list patients", "check interaction between", "evaluate an hba1c")
+    )
 
     recalled_dicts: list[dict[str, Any]] = []
     gap_flags: list[dict[str, Any]] = []
     tool_checks: list[dict[str, Any]] = []
+    overdue_trends: dict[str, Any] = {}
 
     if patient:
-        recalled_dicts = [
-            m.to_dict()
-            for m in memory_manager.recall_patient_context(
-                patient_id=patient["id"],
-                query=req.message,
-            )
-        ]
+        # Search Hindsight by BOTH patient ID and patient name before giving up
+        by_id = memory_manager.recall_patient_context(patient_id=patient["id"], query=f"{patient['id']} {req.message}")
+        by_name = memory_manager.recall_patient_context(patient_id=patient["id"], query=f"{patient['name']} {req.message}")
+        seen_mem = set()
+        for m in list(by_id) + list(by_name):
+            if m.text not in seen_mem:
+                seen_mem.add(m.text)
+                recalled_dicts.append(m.to_dict())
+
         gap_flags = detect_gaps_from_memories(recalled_dicts)
-        meds = patient.get("current_medications", [])
-        for i in range(len(meds)):
-            for j in range(i + 1, len(meds)):
-                chk = check_interaction(meds[i], meds[j])
+        overdue_trends = compute_overdue_and_trends(patient)
+        active_meds = [
+            m.get("name", "")
+            for m in patient.get("medicines", [])
+            if str(m.get("status", "active")).lower() != "stopped"
+        ]
+        for i in range(len(active_meds)):
+            for j in range(i + 1, len(active_meds)):
+                chk = check_interaction(active_meds[i], active_meds[j])
                 if chk["has_interaction"]:
                     tool_checks.append(chk)
 
@@ -501,6 +715,23 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
     ]
 
     def event_generator():
+        if extraction_event:
+            yield f"data: {json.dumps({'extraction': extraction_event})}\n\n"
+
+        # Task 1c: If ambiguous and not a general query, ask short clarifying question with clickable buttons
+        if patient is None and not is_general_query and resolution.get("candidates"):
+            clarify = "Which patient are you asking about? Select one below:"
+            yield f"data: {json.dumps({'token': clarify})}\n\n"
+            latest_convs = _load_conversations(uid)
+            for c in latest_convs:
+                if c["id"] == conv["id"]:
+                    c["messages"].append({"role": "assistant", "content": clarify})
+                    c["updated_at"] = datetime.now(timezone.utc).isoformat()
+                    break
+            _save_conversations(uid, latest_convs)
+            yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'clarify_patients': [{'id': p['id'], 'name': p['name']} for p in resolution['candidates']], 'followups': []})}\n\n"
+            return
+
         full_reply_parts: list[str] = []
         for token in llm_client.stream_chat_reply(
             user_message=req.message,
@@ -510,12 +741,13 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
             doctor_memories=doctor_memories,
             gap_flags=gap_flags,
             tool_checks=tool_checks,
+            overdue_trends=overdue_trends,
+            proactive_impacts=proactive_impacts,
         ):
             full_reply_parts.append(token)
             yield f"data: {json.dumps({'token': token})}\n\n"
 
         full_reply = "".join(full_reply_parts).strip()
-        # Persist assistant reply
         latest_convs = _load_conversations(uid)
         for c in latest_convs:
             if c["id"] == conv["id"]:
@@ -524,6 +756,6 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
                 break
         _save_conversations(uid, latest_convs)
 
-        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'recalled_count': len(recalled_dicts), 'patient_name': patient['name'] if patient else None})}\n\n"
+        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'active_patient': {'id': patient['id'], 'name': patient['name']} if patient else None, 'recalled_count': len(recalled_dicts), 'followups': llm_client.build_followup_suggestions(patient)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

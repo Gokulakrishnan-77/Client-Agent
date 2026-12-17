@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
+from datetime import date
 from typing import Any, Iterator
 
 from dotenv import load_dotenv
@@ -28,15 +30,11 @@ logger = logging.getLogger(__name__)
 PRIMARY_MODEL = "openai/gpt-oss-120b"
 FALLBACK_MODEL = "qwen/qwen3-32b"
 
-CLINICAL_SYSTEM_PROMPT = """You are the Clinic Continuity Agent, an AI clinical assistant for doctors.
+CLINICAL_SYSTEM_PROMPT = """You are a clinical assistant for doctors. First identify the patient. Answer exactly what is asked, using only the patient's stored records, recalled memory and tool results. Be concise. If the record contains the answer, give it with the date it came from. Only say 'not found in records' after searching the patient's full memory. If the question is ambiguous, ask one short clarifying question. When useful, add at most 2 relevant proactive points (overdue items, safety alerts). Never invent facts, dates or doses.
 
-STRICT SAFETY & GROUNDING RULES:
-1. You assist the doctor and NEVER diagnose or prescribe on your own. Frame all points as observations, continuity reminders, or draft suggestions for the doctor's review.
-2. You may ONLY use facts from the recalled Hindsight memories, patient demographics provided, and deterministic tool results (`check_interaction`, `lab_range_check`).
-3. If any requested information is missing from the provided memories or tool results, you MUST explicitly say "not found in records". Never guess or fabricate clinical facts.
-4. Every clinical fact or flag MUST cite its source in brackets, e.g., [Visit 2026-06-12] or [Tool: lab_range_check].
-5. Allergy and drug interaction checks MUST come from the `check_interaction` tool, never from your own assumptions.
-"""
+ADDITIONAL STRICT RULES:
+- Never suggest adding new medications or treatment regimens, and never quote drug doses from your own training memory; only report medications and doses explicitly present in the patient's stored records or recalled memory.
+- Never output raw HTML tags such as <br>. Use clean standard Markdown only (lists, bold, or GFM tables)."""
 
 TOOL_SCHEMAS = [
     {
@@ -347,6 +345,8 @@ class ClinicLLM:
         doctor_memories: list[dict[str, Any]],
         gap_flags: list[dict[str, Any]],
         tool_checks: list[dict[str, Any]],
+        overdue_trends: dict[str, Any] | None = None,
+        proactive_impacts: list[str] | None = None,
     ) -> Iterator[str]:
         """
         Stream a markdown-formatted clinical continuity reply word-by-word/chunk-by-chunk.
@@ -355,20 +355,42 @@ class ClinicLLM:
         """
         compact_mems = [
             {"source": m.get("source", "Record"), "text": str(m.get("text", ""))[:260]}
-            for m in recalled_memories[:10]
+            for m in recalled_memories[:12]
         ]
         compact_doc = [
             {"source": m.get("source", "Doctor Bank"), "text": str(m.get("text", ""))[:220]}
-            for m in doctor_memories[:4]
+            for m in doctor_memories[:5]
         ]
 
+        if patient:
+            patient_summary = {
+                "id": patient.get("id"),
+                "name": patient.get("name"),
+                "age": patient.get("age"),
+                "sex": patient.get("sex") or patient.get("gender"),
+                "conditions": patient.get("conditions", []),
+                "medicines": patient.get("medicines") or patient.get("current_medications", []),
+                "allergies": patient.get("allergies", []),
+                "pending_items": patient.get("pending_items", []),
+                "preferences": patient.get("preferences", []),
+                "safety_notes": patient.get("safety_notes", []),
+                "adherence_problems": patient.get("adherence_problems", []),
+                "recent_visits": (patient.get("visits") or [])[-4:],
+            }
+            patient_block = json.dumps(patient_summary, indent=2)[:2200]
+        else:
+            patient_block = "No specific patient resolved."
+
         context_block = (
-            f"PATIENT CONTEXT: {json.dumps({'id': patient['id'], 'name': patient['name'], 'age': patient['age'], 'gender': patient['gender'], 'conditions': patient.get('conditions', []), 'current_medications': patient.get('current_medications', []), 'language': patient.get('language_preference')}) if patient else 'No specific patient matched in message (general clinic query).'}\n\n"
+            f"TODAY'S DATE: {date.today().isoformat()}\n"
+            f"RESOLVED PATIENT RECORD:\n{patient_block}\n\n"
+            f"OVERDUE / TRENDS:\n{json.dumps(overdue_trends or {}, indent=2)[:600]}\n\n"
+            f"PROACTIVE IMPACT ALERTS ON NEW INPUT:\n{json.dumps(proactive_impacts or [])}\n\n"
             f"RECALLED HINDSIGHT MEMORIES:\n{json.dumps(compact_mems, indent=2)}\n\n"
             f"DETECTED GAP FLAGS:\n{json.dumps(gap_flags[:6], indent=2)}\n\n"
-            f"DOCTOR PREFERENCES / CORRECTIONS:\n{json.dumps(compact_doc, indent=2)}\n\n"
-            f"TOOL CHECKS:\n{json.dumps(tool_checks[:5], indent=2)}\n\n"
-            f"Format your response cleanly in Markdown (use bullet lists, bold headings, or tables where helpful) and cite sources like [Visit YYYY-MM-DD]."
+            f"DOCTOR STYLE & LEARNED PREFERENCES:\n{json.dumps(compact_doc, indent=2)}\n\n"
+            f"DETERMINISTIC TOOL CHECKS:\n{json.dumps(tool_checks[:5], indent=2)}\n\n"
+            f"Format cleanly in Markdown (NO <br> or HTML tags). Cite dates/sources. Add at most 2 relevant proactive points if useful."
         )
 
         messages: list[dict[str, str]] = [
@@ -402,15 +424,20 @@ class ClinicLLM:
         # Grounded fallback streamed word-by-word
         fallback_lines: list[str] = []
         if patient:
-            fallback_lines.append(f"### Continuity Summary — {patient['name']} ({patient['age']}y {patient['gender']})")
+            sex_str = patient.get("sex") or patient.get("gender") or ""
+            age_str = f"{patient['age']}y " if patient.get("age") else ""
+            fallback_lines.append(f"### {patient['name']} ({patient['id']}) — {age_str}{sex_str}".strip())
             if recalled_memories:
                 for m in recalled_memories[:4]:
                     fallback_lines.append(f"- {m.get('text', '').splitlines()[0]} **[{m.get('source', 'Record')}]**")
+            elif patient.get("visits"):
+                for v in patient["visits"][-3:]:
+                    fallback_lines.append(f"- {v.get('findings') or v.get('decisions') or 'Visit recorded'} **[Visit {v.get('date', 'unknown')}]**")
             else:
                 fallback_lines.append("- Longitudinal records: **not found in records**.")
             if gap_flags:
-                fallback_lines.append("\n**Flagged Gaps:**")
-                for f in gap_flags[:4]:
+                fallback_lines.append("\n**Proactive Alerts:**")
+                for f in gap_flags[:2]:
                     fallback_lines.append(f"- **{f['title']}**: {f['detail']} *({f['source']})*")
             if tool_checks:
                 fallback_lines.append("\n**Tool Checks:**")
@@ -425,3 +452,209 @@ class ClinicLLM:
         for word in text.split(" "):
             yield word + " "
             time.sleep(0.015)
+
+    def extract_clinical_facts(
+        self,
+        text: str,
+        active_patient: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """
+        Extract structured clinical facts from any doctor-entered text (pasted record,
+        note, or chat message). Returns a normalized dict; uses Groq JSON mode when
+        available and a deterministic heuristic fallback otherwise.
+        """
+        # Quick heuristic: skip extraction for pure short questions with no clinical facts
+        lower = text.strip().lower()
+        is_pure_question = (
+            lower.endswith("?")
+            and len(lower.split()) < 18
+            and not any(k in lower for k in ("stopped", "started", "diagnosed", "allergic", "allergy", "bp ", "hba1c", "glucose", "tsh", "creatinine", "prefers", "visit", "age ", "years old"))
+        )
+        if is_pure_question:
+            return {}
+
+        schema_prompt = (
+            "Extract structured clinical facts from the doctor's text into strict JSON with keys:\n"
+            "{\n"
+            '  "patient_identity": {"id": "", "name": "", "age": null, "sex": "", "aliases": []},\n'
+            '  "conditions": [],\n'
+            '  "medicines": [{"name": "", "dose": "", "status": "active|stopped", "start_date": "", "stop_date": "", "reason": ""}],\n'
+            '  "allergies_reactions": [],\n'
+            '  "visit": {"date": "YYYY-MM-DD", "findings": "", "vitals": {}, "labs": {}, "decisions": ""},\n'
+            '  "pending_tests_followups": [{"item": "", "due_date": "YYYY-MM-DD", "status": "pending|completed"}],\n'
+            '  "preferences": [],\n'
+            '  "safety_notes": [],\n'
+            '  "adherence_problems": []\n'
+            "}\n"
+            "Return ONLY valid JSON. Leave arrays empty if not mentioned. Do not invent facts.\n"
+            f"Active patient context (if any): {json.dumps({'id': active_patient['id'], 'name': active_patient['name']}) if active_patient else 'None'}\n"
+            f"Today's date: {date.today().isoformat()}\n\n"
+            f"Doctor's input:\n{text}"
+        )
+
+        if self.client is not None:
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+                try:
+                    resp = self.client.chat.completions.create(
+                        model=model,
+                        messages=[
+                            {"role": "system", "content": "You are a precise clinical information extractor. Output only valid JSON."},
+                            {"role": "user", "content": schema_prompt},
+                        ],
+                        temperature=0.0,
+                        max_tokens=800,
+                    )
+                    raw = (resp.choices[0].message.content or "").strip()
+                    # Strip markdown code fences if present
+                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        return parsed
+                except Exception as exc:
+                    logger.warning("LLM extraction failed (%s): %s", model, exc)
+
+        # Deterministic fallback extractor
+        extracted: dict[str, Any] = {
+            "patient_identity": {},
+            "conditions": [],
+            "medicines": [],
+            "allergies_reactions": [],
+            "visit": {"date": date.today().isoformat(), "findings": "", "vitals": {}, "labs": {}, "decisions": ""},
+            "pending_tests_followups": [],
+            "preferences": [],
+            "safety_notes": [],
+            "adherence_problems": [],
+        }
+
+        name_m = re.search(r"(?:patient|name)\s*[:\-]\s*([A-Z][a-zA-Z.\s]{2,40})", text)
+        if name_m:
+            extracted["patient_identity"]["name"] = name_m.group(1).strip().rstrip(",.")
+        age_m = re.search(r"\b(\d{1,3})\s*(?:y|yo|yrs|years old)\b", lower)
+        if age_m:
+            extracted["patient_identity"]["age"] = int(age_m.group(1))
+        if re.search(r"\b(male|man)\b", lower):
+            extracted["patient_identity"]["sex"] = "Male"
+        elif re.search(r"\b(female|woman)\b", lower):
+            extracted["patient_identity"]["sex"] = "Female"
+
+        bp_m = re.search(r"\bBP\s*[:=]?\s*(\d{2,3}/\d{2,3})", text, re.IGNORECASE)
+        if bp_m:
+            extracted["visit"]["vitals"]["BP"] = bp_m.group(1) + " mmHg"
+        hba1c_m = re.search(r"\bHbA1c\s*[:=]?\s*(\d+(?:\.\d+)?%?)", text, re.IGNORECASE)
+        if hba1c_m:
+            extracted["visit"]["labs"]["HbA1c"] = hba1c_m.group(1)
+
+        if "stopped" in lower or "discontinued" in lower:
+            stop_m = re.search(r"(?:stopped|discontinued)\s+([a-zA-Z0-9-]+)", lower)
+            if stop_m:
+                extracted["medicines"].append({
+                    "name": stop_m.group(1).capitalize(),
+                    "status": "stopped",
+                    "stop_date": date.today().isoformat(),
+                    "reason": "Mentioned in clinical note",
+                })
+        if "allergic" in lower or "allergy" in lower or "nausea" in lower or "rash" in lower:
+            extracted["allergies_reactions"].append(text.strip()[:140])
+        if "pending" in lower or "overdue" in lower or "due" in lower:
+            extracted["pending_tests_followups"].append({"item": text.strip()[:100], "status": "pending", "due_date": ""})
+        if "prefers" in lower or "language" in lower:
+            extracted["preferences"].append(text.strip()[:120])
+
+        if len(text.strip()) > 15:
+            extracted["visit"]["findings"] = text.strip()[:300]
+
+        has_anything = any([
+            extracted["patient_identity"],
+            extracted["conditions"],
+            extracted["medicines"],
+            extracted["allergies_reactions"],
+            extracted["pending_tests_followups"],
+            extracted["preferences"],
+            extracted["visit"]["vitals"],
+            extracted["visit"]["labs"],
+        ])
+        return extracted if has_anything else {}
+
+    def generate_patient_snapshot(
+        self,
+        patient: dict[str, Any],
+        recalled_memories: list[dict[str, Any]],
+        overdue_trends: dict[str, Any],
+        tool_checks: list[dict[str, Any]],
+    ) -> str:
+        """
+        Proactively generate a 5 to 8 line Patient Snapshot covering overdue items,
+        safety alerts, trends, adherence, and preferences.
+        """
+        if self.client is not None:
+            prompt = (
+                f"Generate a 5 to 8 line proactive Patient Snapshot for Dr. review (NO HTML, concise Markdown bullets):\n"
+                f"Patient: {json.dumps(patient, indent=2)[:1800]}\n"
+                f"Overdue/Pending & Trends: {json.dumps(overdue_trends, indent=2)[:800]}\n"
+                f"Tool Checks: {json.dumps(tool_checks, indent=2)[:500]}\n"
+                f"Recalled Memories: {json.dumps([m.get('text', '')[:200] for m in recalled_memories[:6]])}\n"
+                f"Cover: (1) Overdue/pending items vs today ({date.today().isoformat()}), (2) Safety alerts/allergies/interactions, "
+                f"(3) Trends over visits, (4) Adherence/follow-up issues, (5) Preferences for next visit. Never invent facts or doses."
+            )
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+                try:
+                    resp = self.client.chat.completions.create(
+                        model=model,
+                        messages=[
+                            {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
+                            {"role": "user", "content": prompt},
+                        ],
+                        temperature=0.2,
+                        max_tokens=400,
+                    )
+                    content = (resp.choices[0].message.content or "").strip()
+                    if content:
+                        return content
+                except Exception as exc:
+                    logger.warning("Snapshot generation failed (%s): %s", model, exc)
+
+        # Deterministic 5-8 line fallback snapshot
+        lines = [f"**Patient Snapshot — {patient['name']} ({patient['id']})**"]
+        overdue = overdue_trends.get("overdue") or []
+        pending = overdue_trends.get("pending") or []
+        if overdue:
+            lines.append(f"- **Overdue:** {', '.join(i['item'] + ' (due ' + i.get('due_date', '?') + ')' for i in overdue[:3])}")
+        elif pending:
+            lines.append(f"- **Pending:** {', '.join(i['item'] for i in pending[:3])}")
+        else:
+            lines.append("- **Pending/Overdue:** None recorded.")
+
+        alerts = list(patient.get("allergies", [])) + list(patient.get("safety_notes", []))
+        for tc in tool_checks:
+            alerts.append(f"{tc.get('drug_a')} + {tc.get('drug_b')}: {tc.get('severity')} interaction")
+        lines.append(f"- **Safety Alerts:** {', '.join(alerts[:3]) if alerts else 'None recorded.'}")
+
+        trends = overdue_trends.get("trends") or {}
+        if trends:
+            trend_str = "; ".join(f"{k}: {' -> '.join(vals[-3:])}" for k, vals in list(trends.items())[:3])
+            lines.append(f"- **Trends:** {trend_str}")
+        else:
+            lines.append("- **Trends:** Insufficient longitudinal lab/vital entries.")
+
+        adh = patient.get("adherence_problems") or []
+        lines.append(f"- **Adherence:** {', '.join(adh[:2]) if adh else 'No adherence issues flagged.'}")
+
+        prefs = patient.get("preferences") or []
+        lines.append(f"- **Preferences:** {', '.join(prefs[:2]) if prefs else 'None recorded.'}")
+        return "\n".join(lines[:8])
+
+    def build_followup_suggestions(self, patient: dict[str, Any] | None) -> list[str]:
+        if not patient:
+            return [
+                "List all patients in my registry",
+                "Check interaction between Telmisartan and Ibuprofen",
+                "What have you learned about my style?",
+            ]
+        suggestions = [f"Draft today's note for {patient['name']}"]
+        if patient.get("medicines"):
+            suggestions.append(f"Check drug interactions for {patient['name']}'s active medicines")
+        if patient.get("pending_items"):
+            suggestions.append(f"List overdue tests and follow-ups for {patient['name']}")
+        else:
+            suggestions.append(f"Show vitals and lab trends for {patient['name']}")
+        return suggestions[:3]
