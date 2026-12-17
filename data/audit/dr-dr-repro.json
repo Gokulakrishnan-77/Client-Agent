@@ -1,0 +1,11 @@
+[
+  {
+    "id": "aud-f04300",
+    "time": "2026-12-17T15:40:27.945348+00:00",
+    "user": "repro_test@clinic.test",
+    "patient": "Lakshmi Devi (p002)",
+    "question": "Is Patient 2 speak tamil",
+    "memories_used": 20,
+    "tools_called": []
+  }
+]

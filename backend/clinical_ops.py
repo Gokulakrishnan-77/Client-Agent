@@ -110,7 +110,7 @@ def run_evaluation_scorecard(doctor_id: str, memory_manager: ClinicMemoryManager
         ("p001", "Did Ramesh miss his last follow-up?", "missed", "adherence"),
         ("p002", "What is Lakshmi Devi's thyroid medication?", "levothyroxine", "medicine"),
         ("p002", "What absorption issue does Lakshmi have?", "calcium", "safety"),
-        ("p002", "What language does Lakshmi prefer?", "telugu", "preference"),
+        ("p002", "What language does Lakshmi prefer?", "english", "preference"),
         ("p002", "What was Lakshmi's latest TSH?", "6.8", "lab"),
         ("p003", "Why was Enalapril stopped for Arvind Iyer?", "cough", "safety"),
         ("p003", "Which NSAID worsened Arvind's creatinine?", "ibuprofen", "safety"),
@@ -371,7 +371,7 @@ def seed_demo_patients(doctor_id: str, memory_manager: ClinicMemoryManager) -> l
             "pending_items": [
                 {"item": "TSH recheck", "due_date": "2026-09-08", "status": "pending"},
             ],
-            "preferences": ["Prefers Telugu instructions"],
+            "preferences": ["Prefers English and Hindi"],
             "safety_notes": ["Keep Salbutamol available for occasional wheeze"],
             "adherence_problems": [],
         },

@@ -89,5 +89,33 @@
     "email": "doc_211b57@clinic.test",
     "doctor_id": "dr-dr-vikram-rao",
     "password_hash": "b7948bf0da2e4d3a81be766c1e833563$f91e35dbb02f03e276c8241bec46bef13e97bd7d9f733a1d2fd03d1db35d3b3e"
+  },
+  {
+    "id": "u-362f70fd",
+    "name": "Dr. Repro",
+    "email": "repro_test@clinic.test",
+    "doctor_id": "dr-dr-repro",
+    "password_hash": "211903c9a13843a9b7c6b5f0d596be6d$fa92429d48c0ceb5f4954b223637e856d8dd10c523032414422f17cc7c122e28"
+  },
+  {
+    "id": "u-6c148f25",
+    "name": "Dr. Meera Iyer",
+    "email": "aq_77a109@clinic.test",
+    "doctor_id": "dr-dr-meera-iyer",
+    "password_hash": "4016d48f8ff343578fcf2bd57e53f7a8$6db42c9f121e28716e76a4a4895454fc86df53cb09b39fc1123b38ba165ee444"
+  },
+  {
+    "id": "u-51863135",
+    "name": "Dr. Demo",
+    "email": "demo_verify@clinic.test",
+    "doctor_id": "dr-dr-demo",
+    "password_hash": "cd3810d36353450cb28727be4260c0ad$b5527a1f9f0246305e01ebd740c8e232be64b498f8abda3e04dd4f746d166fb3"
+  },
+  {
+    "id": "u-a563bd87",
+    "name": "Dr. Vikram Rao",
+    "email": "doc_0f4d2f@clinic.test",
+    "doctor_id": "dr-dr-vikram-rao",
+    "password_hash": "554ac69205e84f9c9b44d4836c5c392e$54e1cf5b1245f0b316952da5c930e760f9371fd81cf0b850e941093e6c83e79e"
   }
 ]

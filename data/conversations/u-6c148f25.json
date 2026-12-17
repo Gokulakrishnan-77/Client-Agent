@@ -1,0 +1,122 @@
+[
+  {
+    "id": "conv-eeb5f20c",
+    "title": "Patient: Sita Verma (p010), 40y Female. Visit 20...",
+    "updated_at": "2026-12-17T16:10:30.450881+00:00",
+    "active_patient_id": null,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Patient: Sita Verma (p010), 40y Female. Visit 2026-05-01: BP: 120/80, prefers Kannada.\nPatient: Mohan Das (p011), 50y Male. Visit 2026-05-02: HbA1c: 7.4%, prefers Odia."
+      },
+      {
+        "role": "assistant",
+        "content": "Not found in records: Patient p010 is not in your registry."
+      }
+    ]
+  },
+  {
+    "id": "conv-87c0ac49",
+    "title": "What is patient 99 age?",
+    "updated_at": "2026-12-17T16:10:12.395895+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is patient 99 age?"
+      },
+      {
+        "role": "assistant",
+        "content": "Not found in records: Patient 99 (p099) is not in your registry."
+      }
+    ]
+  },
+  {
+    "id": "conv-30fd0a12",
+    "title": "Is Patient 2 speak tamil",
+    "updated_at": "2026-12-17T16:10:10.900538+00:00",
+    "active_patient_id": "p002",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Is Patient 2 speak tamil"
+      },
+      {
+        "role": "assistant",
+        "content": "No, the records do not indicate that Lakshmi Devi speaks Tamil.\nHer documented language preference is English and Hindi.\n(No date)"
+      }
+    ]
+  },
+  {
+    "id": "conv-696d0e32",
+    "title": "Which patients are overdue for tests",
+    "updated_at": "2026-12-17T16:10:04.476487+00:00",
+    "active_patient_id": null,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Which patients are overdue for tests"
+      },
+      {
+        "role": "assistant",
+        "content": "- **Ramesh Kumar**: HbA1c repeat test (due 15 Jul 2026)\n- **Lakshmi Devi**: TSH recheck (due 8 Sep 2026)\n- **Arvind Iyer**: Serum Creatinine & Electrolytes (due 22 Oct 2026)\n- **Priya Nair**: Peak Flow Monitoring (due 25 Nov 2026)"
+      }
+    ]
+  },
+  {
+    "id": "conv-0698bb06",
+    "title": "Is Ramesh allergic to anything",
+    "updated_at": "2026-12-17T16:10:03.796214+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Is Ramesh allergic to anything"
+      },
+      {
+        "role": "assistant",
+        "content": "No known allergies recorded. Note: Metformin caused nausea (9 Apr 2026), which is a side effect, not an allergy."
+      }
+    ]
+  },
+  {
+    "id": "conv-6f40a82c",
+    "title": "What is Lakshmi Devi's age?",
+    "updated_at": "2026-12-17T16:09:59.970466+00:00",
+    "active_patient_id": "p002",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is Lakshmi Devi's age?"
+      },
+      {
+        "role": "assistant",
+        "content": "She is 48 years old. (Patient record lists age 48 \u2013 see 5\u202fMar\u202f2026 entry)"
+      },
+      {
+        "role": "user",
+        "content": "Will she be able to do any exercise"
+      },
+      {
+        "role": "assistant",
+        "content": "Yes, she can exercise; no exercise restriction is recorded.\nHer asthma is mild with only occasional wheeze (4 Jun 2026).\nFor doctor review: consider a brief activity plan if she wants structured guidance."
+      }
+    ]
+  },
+  {
+    "id": "conv-165a953c",
+    "title": "What is patient 1 name",
+    "updated_at": "2026-12-17T16:09:51.052276+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is patient 1 name"
+      },
+      {
+        "role": "assistant",
+        "content": "Ramesh Kumar (p001)."
+      }
+    ]
+  }
+]

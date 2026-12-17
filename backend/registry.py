@@ -77,30 +77,50 @@ def resolve_patient(
 ) -> dict[str, Any]:
     """
     Resolve which patient is meant in order:
-      (a) Explicit id, name, or alias in the message
+      (a) Explicit id ("p001"), "patient N", name, or alias in the message.
+          If an explicit ID or "patient N" is named and does NOT exist, return
+          status='not_found' immediately — NEVER fall back to active_patient_id.
       (b) Active patient of the current conversation
       (c) Unclear -> return status='ambiguous' with candidate patient buttons
     """
     patients = load_registry(doctor_id)
-    if not patients:
-        return {"status": "none", "patient": None, "candidates": []}
-
     lower = f" {message.lower()} "
 
-    # (a) Explicit ID like p001 or "patient 1"
+    # (a1) Explicit ID like p001
     id_match = re.search(r"\b(p\d{1,4})\b", lower)
     if id_match:
         pid = id_match.group(1)
         for p in patients:
             if p["id"].lower() == pid:
                 return {"status": "resolved", "method": "explicit_id", "patient": p, "candidates": []}
+        return {
+            "status": "not_found",
+            "method": "explicit_id_not_found",
+            "patient": None,
+            "missing_ref": pid,
+            "clarify_reason": f"Patient {pid} is not in your registry.",
+            "candidates": patients[:6],
+        }
 
+    # (a2) Explicit "patient N" (e.g. "patient 2", "patient #5")
     num_match = re.search(r"\bpatient\s*#?\s*(\d{1,3})\b", lower)
     if num_match:
-        target_id = f"p{int(num_match.group(1)):03d}"
+        num = int(num_match.group(1))
+        target_id = f"p{num:03d}"
         for p in patients:
             if p["id"].lower() == target_id:
                 return {"status": "resolved", "method": "patient_number", "patient": p, "candidates": []}
+        return {
+            "status": "not_found",
+            "method": "patient_number_not_found",
+            "patient": None,
+            "missing_ref": f"Patient {num} ({target_id})",
+            "clarify_reason": f"Patient {num} ({target_id}) is not in your registry.",
+            "candidates": patients[:6],
+        }
+
+    if not patients:
+        return {"status": "none", "patient": None, "candidates": []}
 
     # Exact full name or alias match (longest match first to avoid partial collisions)
     scored_matches: list[tuple[int, dict[str, Any]]] = []

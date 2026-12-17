@@ -169,7 +169,7 @@
       }
     ],
     "preferences": [
-      "Prefers Telugu instructions"
+      "Prefers English and Hindi"
     ],
     "safety_notes": [
       "Keep Salbutamol available for occasional wheeze"
@@ -318,6 +318,84 @@
     "safety_notes": [
       "Avoid propranolol and Aspirin"
     ],
+    "adherence_problems": []
+  },
+  {
+    "id": "p010",
+    "name": "Sita Verma",
+    "aliases": [
+      "mr verma",
+      "mr. verma",
+      "mrs. verma",
+      "ms. verma",
+      "p010",
+      "patient #10",
+      "patient 10",
+      "sita",
+      "sita verma",
+      "verma"
+    ],
+    "age": 40,
+    "sex": "Female",
+    "conditions": [],
+    "medicines": [],
+    "allergies": [],
+    "visits": [
+      {
+        "id": "v-40c8c5",
+        "date": "2026-05-01",
+        "findings": "",
+        "vitals": {
+          "BP": "120/80"
+        },
+        "labs": {},
+        "decisions": ""
+      }
+    ],
+    "pending_items": [],
+    "preferences": [
+      "prefers Kannada"
+    ],
+    "safety_notes": [],
+    "adherence_problems": []
+  },
+  {
+    "id": "p011",
+    "name": "Mohan Das",
+    "aliases": [
+      "das",
+      "mohan",
+      "mohan das",
+      "mr das",
+      "mr. das",
+      "mrs. das",
+      "ms. das",
+      "p011",
+      "patient #11",
+      "patient 11"
+    ],
+    "age": 50,
+    "sex": "Male",
+    "conditions": [],
+    "medicines": [],
+    "allergies": [],
+    "visits": [
+      {
+        "id": "v-e65ad2",
+        "date": "2026-05-02",
+        "findings": "",
+        "vitals": {},
+        "labs": {
+          "HbA1c": "7.4%"
+        },
+        "decisions": ""
+      }
+    ],
+    "pending_items": [],
+    "preferences": [
+      "prefers Odia"
+    ],
+    "safety_notes": [],
     "adherence_problems": []
   }
 ]

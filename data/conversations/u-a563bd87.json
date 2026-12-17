@@ -1,0 +1,18 @@
+[
+  {
+    "id": "conv-5e5ec3ca",
+    "title": "Summarize Ramesh Kulkarni (p001) drug reactions.",
+    "updated_at": "2026-12-17T16:22:59.933214+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarize Ramesh Kulkarni (p001) drug reactions."
+      },
+      {
+        "role": "assistant",
+        "content": "Patient Snapshot: Ramesh Kulkarni (p001)\n- 9 Apr 2026: Experienced nausea as a side effect of Metformin.\n- 9 Apr 2026: Discontinued Metformin due to the nausea.\n- 9 Apr 2026: Continued taking Telmisartan without reported issues.\n- No true drug allergies are recorded; the Metformin reaction is classified as a side effect.\n- No other drug reactions or adverse events are found in the records."
+      }
+    ]
+  }
+]

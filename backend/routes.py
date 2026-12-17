@@ -130,6 +130,8 @@ def health() -> dict[str, Any]:
         "memory_mode": memory_manager.mode,
         "hindsight_url": memory_manager.base_url,
         "llm_configured": llm_client.client is not None,
+        "last_hindsight_error": memory_manager.last_error,
+        "last_groq_error": llm_client.last_error,
     }
 
 
@@ -848,61 +850,90 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
     resolution = resolve_patient(doctor_id, req.message, active_patient_id=active_pid)
     patient = resolution.get("patient")
 
-    # Task 2: Automatic extraction from everything the doctor enters
-    extracted = llm_client.extract_clinical_facts(req.message, active_patient=patient)
+    # Task 2: Automatic multi-patient extraction (split per patient; reject if ambiguous)
+    multi_res = llm_client.extract_clinical_facts_multi(req.message, active_patient=patient)
     extraction_event: dict[str, Any] | None = None
     proactive_impacts: list[str] = []
 
-    if extracted:
-        merged = merge_extracted_profile(
-            doctor_id=doctor_id,
-            extracted=extracted,
-            fallback_patient_id=patient["id"] if patient else None,
-        )
-        patient = merged["patient"]
-        undo_token = f"undo-{uuid.uuid4().hex[:8]}"
-        _UNDO_STORE[undo_token] = merged["undo_snapshot"]
+    if multi_res.get("status") == "ambiguous":
+        def reject_generator():
+            msg = multi_res.get("reason") or "Unclear which patient these facts belong to. Please separate each patient's note."
+            yield f"data: {json.dumps({'token': msg})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'followups': []})}\n\n"
+        return StreamingResponse(reject_generator(), media_type="text/event-stream")
 
-        # Retain each extracted fact into Hindsight using event date (or None -> 'date not stated')
-        visit_obj = extracted.get("visit")
-        event_date = visit_obj.get("date") if isinstance(visit_obj, dict) and visit_obj.get("date") else None
-        for cond in extracted.get("conditions") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "condition", str(cond), event_date)
-        for med in extracted.get("medicines") or []:
-            m_desc = json.dumps(med) if isinstance(med, dict) else str(med)
-            m_date = med.get("start_date") or med.get("stop_date") or event_date if isinstance(med, dict) else event_date
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "medication", m_desc, m_date)
-        for alg in extracted.get("allergies_reactions") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "allergy_reaction", str(alg), event_date)
-        if isinstance(visit_obj, dict) and any(visit_obj.get(k) for k in ("findings", "vitals", "labs", "decisions")):
-            memory_manager.retain_extracted_fact(
-                patient["id"],
-                patient["name"],
-                "visit",
-                json.dumps(visit_obj),
-                event_date,
+    if multi_res.get("status") == "ok" and multi_res.get("patients"):
+        saved_names: list[str] = []
+        total_facts = 0
+        last_undo_token = None
+        last_saved_patient = None
+
+        is_multi = len(multi_res["patients"]) > 1
+        for extracted in multi_res["patients"]:
+            ident = extracted.get("patient_identity") or {}
+            has_own_ident = bool((ident.get("id") or "").strip() or (ident.get("name") or "").strip())
+            if is_multi and not has_own_ident:
+                def reject_multi():
+                    msg = "One section in your multi-patient note is missing a patient name or ID. Nothing was saved — please label each patient clearly."
+                    yield f"data: {json.dumps({'token': msg})}\n\n"
+                    yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'followups': []})}\n\n"
+                return StreamingResponse(reject_multi(), media_type="text/event-stream")
+
+            fallback_pid = None if has_own_ident else (patient["id"] if patient else None)
+            merged = merge_extracted_profile(
+                doctor_id=doctor_id,
+                extracted=extracted,
+                fallback_patient_id=fallback_pid,
             )
-        for pitem in extracted.get("pending_tests_followups") or []:
-            p_date = pitem.get("due_date") or event_date if isinstance(pitem, dict) else event_date
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "pending_item", json.dumps(pitem), p_date)
-        for pref in extracted.get("preferences") or []:
-            memory_manager.retain_extracted_fact(patient["id"], patient["name"], "preference", str(pref), event_date)
+            saved_p = merged["patient"]
+            last_saved_patient = saved_p
+            total_facts += merged["facts_added"]
+            saved_names.append(f"{saved_p['name']} ({saved_p['id']})")
+            last_undo_token = f"undo-{uuid.uuid4().hex[:8]}"
+            _UNDO_STORE[last_undo_token] = merged["undo_snapshot"]
 
-        # Proactive impact checks on newly entered findings
-        overdue_check = compute_overdue_and_trends(patient)
-        for od in overdue_check.get("overdue", [])[:2]:
-            proactive_impacts.append(f"Overdue item on file: {od['item']} (due {od.get('due_date', '?')})")
-        for alg in patient.get("allergies", []):
+            # Retain each extracted fact into that patient's OWN bank using event date (or None -> 'date not stated')
+            visit_obj = extracted.get("visit")
+            event_date = visit_obj.get("date") if isinstance(visit_obj, dict) and visit_obj.get("date") else None
+            for cond in extracted.get("conditions") or []:
+                memory_manager.retain_extracted_fact(saved_p["id"], saved_p["name"], "condition", str(cond), event_date)
             for med in extracted.get("medicines") or []:
-                m_name = med.get("name", "") if isinstance(med, dict) else str(med)
-                if m_name and m_name.split()[0].lower() in alg.lower():
-                    proactive_impacts.append(f"Safety conflict: {m_name} matches documented allergy/reaction ({alg})")
+                m_desc = json.dumps(med) if isinstance(med, dict) else str(med)
+                m_date = med.get("start_date") or med.get("stop_date") or event_date if isinstance(med, dict) else event_date
+                memory_manager.retain_extracted_fact(saved_p["id"], saved_p["name"], "medication", m_desc, m_date)
+            for alg in extracted.get("allergies_reactions") or []:
+                memory_manager.retain_extracted_fact(saved_p["id"], saved_p["name"], "allergy_reaction", str(alg), event_date)
+            if isinstance(visit_obj, dict) and any(visit_obj.get(k) for k in ("findings", "vitals", "labs", "decisions")):
+                memory_manager.retain_extracted_fact(
+                    saved_p["id"],
+                    saved_p["name"],
+                    "visit",
+                    json.dumps(visit_obj),
+                    event_date,
+                )
+            for pitem in extracted.get("pending_tests_followups") or []:
+                p_date = pitem.get("due_date") or event_date if isinstance(pitem, dict) else event_date
+                memory_manager.retain_extracted_fact(saved_p["id"], saved_p["name"], "pending_item", json.dumps(pitem), p_date)
+            for pref in extracted.get("preferences") or []:
+                memory_manager.retain_extracted_fact(saved_p["id"], saved_p["name"], "preference", str(pref), event_date)
+
+            overdue_check = compute_overdue_and_trends(saved_p)
+            for od in overdue_check.get("overdue", [])[:2]:
+                proactive_impacts.append(f"{saved_p['name']}: Overdue item on file: {od['item']} (due {od.get('due_date', '?')})")
+            for alg in saved_p.get("allergies", []):
+                for med in extracted.get("medicines") or []:
+                    m_name = med.get("name", "") if isinstance(med, dict) else str(med)
+                    if m_name and m_name.split()[0].lower() in alg.lower():
+                        proactive_impacts.append(f"{saved_p['name']}: Safety conflict: {m_name} matches documented allergy/reaction ({alg})")
+
+        if not is_multi and last_saved_patient:
+            patient = last_saved_patient
 
         extraction_event = {
-            "saved_count": merged["facts_added"],
-            "patient_id": patient["id"],
-            "patient_name": patient["name"],
-            "undo_token": undo_token,
+            "saved_count": total_facts,
+            "patient_id": last_saved_patient["id"] if last_saved_patient else "",
+            "patient_name": ", ".join(saved_names),
+            "undo_token": last_undo_token,
             "impacts": proactive_impacts,
         }
 
@@ -931,6 +962,10 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
         p["name"].lower() for p in all_registry_patients
         if patient and p["id"] != patient["id"]
     ]
+    other_patient_ids = [
+        p["id"].lower() for p in all_registry_patients
+        if patient and p["id"] != patient["id"]
+    ]
 
     recalled_dicts: list[dict[str, Any]] = []
     gap_flags: list[dict[str, Any]] = []
@@ -949,6 +984,8 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
             if meta_pid and str(meta_pid).lower() != patient["id"].lower():
                 continue
             if any(other_name in txt_lower for other_name in other_patient_names):
+                continue
+            if any(re.search(rf"\b{re.escape(oid)}\b", txt_lower) for oid in other_patient_ids):
                 continue
             key = item.get("text", "").strip()[:90].lower()
             if key and key not in seen_mem:
@@ -976,6 +1013,20 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
     def event_generator():
         if extraction_event:
             yield f"data: {json.dumps({'extraction': extraction_event})}\n\n"
+
+        # Explicit missing patient ID / "patient N" -> say so clearly, NEVER fall back to active patient
+        if patient is None and not is_general_query and resolution.get("status") == "not_found":
+            not_found_msg = f"Not found in records: {resolution.get('clarify_reason', 'That patient does not exist in your registry.')}"
+            yield f"data: {json.dumps({'token': not_found_msg})}\n\n"
+            latest_convs = _load_conversations(uid)
+            for c in latest_convs:
+                if c["id"] == conv["id"]:
+                    c["messages"].append({"role": "assistant", "content": not_found_msg})
+                    c["updated_at"] = datetime.now(timezone.utc).isoformat()
+                    break
+            _save_conversations(uid, latest_convs)
+            yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'clarify_patients': [{'id': p['id'], 'name': p['name']} for p in resolution.get('candidates', [])], 'followups': []})}\n\n"
+            return
 
         # Task 1c / Task 5: If ambiguous or pronoun sex mismatch, ask short clarifying question with clickable buttons
         if patient is None and not is_general_query and resolution.get("candidates"):

@@ -1,5 +1,14 @@
 [
   {
+    "id": "aud-e3f5a7",
+    "time": "2026-12-17T16:22:59.952728+00:00",
+    "user": "doc_0f4d2f@clinic.test",
+    "patient": "Ramesh Kulkarni (p001)",
+    "question": "Summarize Ramesh Kulkarni (p001) drug reactions.",
+    "memories_used": 25,
+    "tools_called": []
+  },
+  {
     "id": "aud-4288aa",
     "time": "2026-12-17T12:06:28.741861+00:00",
     "user": "doc_211b57@clinic.test",

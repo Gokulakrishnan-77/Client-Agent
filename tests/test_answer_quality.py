@@ -84,3 +84,51 @@ def test_six_answer_quality_cases():
     assert p2_panel.status_code == 200
     p2_text = json.dumps(p2_panel.json()).lower()
     assert "metformin" not in p2_text
+
+    # Test 7: Exact bug repro — with p001 active, ask "Is Patient 2 speak tamil"
+    with client.stream(
+        "POST",
+        "/api/chat/stream",
+        json={"message": "Is Patient 2 speak tamil", "active_patient_id": "p001"},
+    ) as r7:
+        raw_sse = "".join(r7.iter_text())
+        ans7 = _extract_tokens(raw_sse)
+        done7 = _extract_done(raw_sse)
+    assert done7.get("active_patient", {}).get("id") == "p002"
+    ans7_l = ans7.lower()
+    assert "ramesh" not in ans7_l
+    assert "p001" not in ans7_l
+    assert "2026-12-17" not in ans7_l and "17 dec 2026" not in ans7_l
+    assert "english" in ans7_l and "hindi" in ans7_l
+    assert ("no" in ans7_l or "lakshmi" in ans7_l)
+
+    # Test 8: Missing patient ID ("patient 99") must say not found, never fall back to p001
+    with client.stream(
+        "POST",
+        "/api/chat/stream",
+        json={"message": "What is patient 99 age?", "active_patient_id": "p001"},
+    ) as r8:
+        ans8 = _extract_tokens("".join(r8.iter_text()))
+    assert "not found" in ans8.lower()
+    assert "ramesh" not in ans8.lower()
+
+    # Test 9: Multi-patient note splits cleanly into separate patients, and /api/health exposes error fields
+    with client.stream(
+        "POST",
+        "/api/chat/stream",
+        json={
+            "message": (
+                "Patient: Sita Verma (p010), 40y Female. Visit 2026-05-01: BP: 120/80, prefers Kannada.\n"
+                "Patient: Mohan Das (p011), 50y Male. Visit 2026-05-02: HbA1c: 7.4%, prefers Odia."
+            )
+        },
+    ) as r9:
+        raw9 = "".join(r9.iter_text())
+        assert '"extraction"' in raw9
+    assert "Sita Verma" in json.dumps(client.get("/api/registry/patients/p010/memory-panel").json())
+    assert "Mohan Das" in json.dumps(client.get("/api/registry/patients/p011/memory-panel").json())
+
+    h = client.get("/api/health").json()
+    assert "memory_mode" in h
+    assert "last_hindsight_error" in h
+    assert "last_groq_error" in h

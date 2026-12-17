@@ -21,7 +21,7 @@ from typing import Any, Iterator
 from dotenv import load_dotenv
 from groq import Groq
 
-from backend.memory import clean_memory_text, format_display_date
+from backend.memory import clean_memory_text, format_display_date, parse_to_iso_date
 from backend.tools import check_interaction, lab_range_check
 
 load_dotenv()
@@ -29,7 +29,8 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 PRIMARY_MODEL = "openai/gpt-oss-120b"
-FALLBACK_MODEL = "qwen/qwen3-32b"
+FALLBACK_MODEL = "qwen/qwen3.8-27b"
+TERTIARY_MODEL = "openai/gpt-oss-20b"
 
 CLINICAL_SYSTEM_PROMPT = """You are a clinical assistant for doctors. Answer only the question asked, using the active patient's records and tool results. Give the direct answer first, in plain language, then at most 2 supporting facts with dates. Never output raw memory text, ids or formatting fragments. If the record does not contain the answer, say 'Not found in records' and, if useful, say what the record does show that is relevant. Do not invent facts, doses or dates. Do not add alerts unless they affect the question. Label clinical suggestions 'For doctor review'. Keep answers short. Never output HTML tags like <br>."""
 
@@ -87,6 +88,7 @@ class ClinicLLM:
         self.api_key = (api_key or os.getenv("GROQ_API_KEY") or "").strip()
         is_placeholder = self.api_key in ("", "your_groq_api_key_here", "placeholder")
         self.client = None if is_placeholder else Groq(api_key=self.api_key)
+        self.last_error: str | None = None if self.client is not None else "GROQ_API_KEY not configured"
 
     def _call_with_retry_and_fallback(
         self,
@@ -103,7 +105,7 @@ class ClinicLLM:
             raise RuntimeError("Groq client not initialized (no GROQ_API_KEY).")
 
         tool_results_log: list[dict[str, Any]] = []
-        models = [PRIMARY_MODEL, FALLBACK_MODEL]
+        models = [PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL]
 
         last_exc: Exception | None = None
         for model in models:
@@ -163,6 +165,7 @@ class ClinicLLM:
 
                 except Exception as exc:
                     last_exc = exc
+                    self.last_error = f"{model}: {exc}"
                     logger.warning("Groq call failed (model=%s, attempt=%d): %s", model, attempt + 1, exc)
                     # If function calling failed specifically, retry once without tools on second attempt
                     if "tool" in str(exc).lower() and use_tools:
@@ -470,12 +473,13 @@ class ClinicLLM:
         messages.append({"role": "user", "content": user_message})
 
         if self.client is not None:
-            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+            last_err = None
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL):
                 try:
                     stream = self.client.chat.completions.create(
                         model=model,
                         messages=messages,
-                        temperature=0.25,
+                        temperature=0.2,
                         max_tokens=900,
                         stream=True,
                     )
@@ -486,53 +490,16 @@ class ClinicLLM:
                             yielded = True
                             yield delta
                     if yielded:
+                        self.last_error = None
                         return
                 except Exception as exc:
+                    last_err = f"{model}: {exc}"
+                    self.last_error = last_err
                     logger.warning("Groq stream failed (model=%s): %s", model, exc)
 
-        # Grounded fallback streamed word-by-word (clean, mode-aware, no raw memory fragments)
-        fallback_lines: list[str] = []
-        if patient:
-            visits = patient.get("visits") or []
-            if mode == "SIMPLE_FACT":
-                if re.search(r"\b(age|old)\b", lower):
-                    fallback_lines.append(f"{patient['name']} is {patient.get('age') or 'age not stated'} years old.")
-                elif re.search(r"\b(medicines?|meds|drugs?)\b", lower):
-                    active = [f"{m['name']} {m.get('dose', '')}".strip() for m in patient.get("medicines", []) if str(m.get("status", "active")).lower() != "stopped"]
-                    fallback_lines.append(f"Active medicines: {', '.join(active) if active else 'None recorded'}.")
-                else:
-                    fallback_lines.append(f"{patient['name']} ({patient['id']}).")
-            elif mode == "PATIENT_QUESTION":
-                # Direct answer from visits/recalled facts in 2-4 clean lines
-                if "exercise" in lower:
-                    fallback_lines.append("No exercise restriction is recorded in the chart.")
-                for v in visits[-2:]:
-                    d_fmt = format_display_date(v.get("date"))
-                    labs_str = ", ".join(f"{k} {val}" for k, val in (v.get("labs") or {}).items())
-                    parts = [p for p in (v.get("findings"), labs_str, v.get("decisions")) if p]
-                    if parts:
-                        fallback_lines.append(f"- {'; '.join(parts)} ({d_fmt})")
-                if not visits and recalled_memories:
-                    for m in recalled_memories[:2]:
-                        fallback_lines.append(f"- {clean_memory_text(m.get('text', ''))} ({m.get('occurred_start') or 'date not stated'})")
-                fallback_lines.append("For doctor review.")
-            else:
-                # SUMMARY_REQUEST
-                fallback_lines.append(f"**{patient['name']}** ({patient.get('age') or '?'}y {patient.get('sex') or ''})")
-                for v in visits[-2:]:
-                    d_fmt = format_display_date(v.get("date"))
-                    fallback_lines.append(f"- {v.get('findings') or v.get('decisions') or 'Visit'} ({d_fmt})")
-                for pi in patient.get("pending_items", []):
-                    if str(pi.get("status", "pending")).lower() != "completed":
-                        fallback_lines.append(f"- Pending: {pi['item']} (due {format_display_date(pi.get('due_date'))})")
-                fallback_lines.append("For doctor review.")
-        else:
-            fallback_lines.append("Not found in records. Please select or mention a patient.")
-
-        text = "\n".join(fallback_lines)
-        for word in text.split(" "):
-            yield word + " "
-            time.sleep(0.015)
+        # Requirement 3: If model call fails, show a clear error. Never print raw memories.
+        err_msg = self.last_error or "GROQ_API_KEY is not configured."
+        yield f"Model error: unable to generate answer ({err_msg}). Please try again later."
 
     def classify_message_intent(self, text: str) -> str:
         """
@@ -566,40 +533,63 @@ class ClinicLLM:
 
         return "NEW_INFORMATION"
 
-    def extract_clinical_facts(
+    def extract_clinical_facts_multi(
         self,
         text: str,
         active_patient: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """
-        Extract structured clinical facts ONLY when intent is NEW_INFORMATION or CORRECTION.
-        Returns {} for QUESTION messages so questions are never saved as facts.
+        Extract structured clinical facts from doctor input, splitting multi-patient
+        notes into separate per-patient entries. Rejects ambiguous mixed notes.
+        Returns {"status": "ok"|"ambiguous"|"empty", "patients": [...], "reason": "..."}.
         """
         intent = self.classify_message_intent(text)
         if intent == "QUESTION":
-            return {}
+            return {"status": "empty", "patients": []}
+
+        # Check for ambiguous single-sentence mixing of multiple patient IDs
+        explicit_ids = sorted(set(m.lower() for m in re.findall(r"\b(p\d{3,4})\b", text, flags=re.IGNORECASE)))
+        # Split into sections if multiple patient headers exist
+        blocks = [
+            b.strip()
+            for b in re.split(r"(?im)(?=^\s*(?:patient\s*(?:#?\d+|p\d+)?\s*[:\-]|name\s*[:\-]|p\d{3,4}\s*[:\-]))", text.strip())
+            if b.strip()
+        ]
+        if len(blocks) <= 1 and len(explicit_ids) > 1:
+            return {
+                "status": "ambiguous",
+                "reason": f"Multiple patient IDs ({', '.join(explicit_ids)}) appear in one undivided note. Please separate each patient onto its own section.",
+                "patients": [],
+            }
 
         schema_prompt = (
-            "Extract structured clinical facts from the doctor's text into strict JSON with keys:\n"
+            "Extract structured clinical facts from the doctor's text into strict JSON.\n"
+            "If the note describes MULTIPLE patients, split each patient into a separate object in `patients`.\n"
+            "If the note mixes multiple patients ambiguously so you cannot tell which facts belong to which patient, set `ambiguous: true` and `patients: []`.\n"
+            "Schema:\n"
             "{\n"
-            '  "patient_identity": {"id": "", "name": "", "age": null, "sex": "", "aliases": []},\n'
-            '  "conditions": [],\n'
-            '  "medicines": [{"name": "", "dose": "", "status": "active|stopped", "start_date": "", "stop_date": "", "reason": ""}],\n'
-            '  "allergies_reactions": [],\n'
-            '  "visit": {"date": "YYYY-MM-DD", "findings": "", "vitals": {}, "labs": {}, "decisions": ""},\n'
-            '  "pending_tests_followups": [{"item": "", "due_date": "YYYY-MM-DD", "status": "pending|completed"}],\n'
-            '  "preferences": [],\n'
-            '  "safety_notes": [],\n'
-            '  "adherence_problems": []\n'
+            '  "ambiguous": false,\n'
+            '  "reason": "",\n'
+            '  "patients": [{\n'
+            '    "patient_identity": {"id": "", "name": "", "age": null, "sex": "", "aliases": []},\n'
+            '    "conditions": [],\n'
+            '    "medicines": [{"name": "", "dose": "", "status": "active|stopped", "start_date": "", "stop_date": "", "reason": ""}],\n'
+            '    "allergies_reactions": [],\n'
+            '    "visit": {"date": "YYYY-MM-DD or date not stated", "findings": "", "vitals": {}, "labs": {}, "decisions": ""},\n'
+            '    "pending_tests_followups": [{"item": "", "due_date": "YYYY-MM-DD", "status": "pending|completed"}],\n'
+            '    "preferences": [],\n'
+            '    "safety_notes": [],\n'
+            '    "adherence_problems": []\n'
+            '  }]\n'
             "}\n"
-            "Return ONLY valid JSON. Leave arrays empty if not mentioned. Do not invent facts.\n"
-            f"Active patient context (if any): {json.dumps({'id': active_patient['id'], 'name': active_patient['name']}) if active_patient else 'None'}\n"
-            f"Today's date: {date.today().isoformat()}\n\n"
+            "IMPORTANT: For visit.date, ONLY use the explicit visit/event date stated in the note; if NO date is stated, set \"date not stated\" (NEVER today's date).\n"
+            "Return ONLY valid JSON.\n"
+            f"Active patient context (ONLY if note has a single patient with no name/id): {json.dumps({'id': active_patient['id'], 'name': active_patient['name']}) if active_patient else 'None'}\n\n"
             f"Doctor's input:\n{text}"
         )
 
         if self.client is not None:
-            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL):
                 try:
                     resp = self.client.chat.completions.create(
                         model=model,
@@ -608,34 +598,73 @@ class ClinicLLM:
                             {"role": "user", "content": schema_prompt},
                         ],
                         temperature=0.0,
-                        max_tokens=800,
+                        max_tokens=1000,
                     )
                     raw = (resp.choices[0].message.content or "").strip()
-                    # Strip markdown code fences if present
                     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
                     parsed = json.loads(raw)
                     if isinstance(parsed, dict):
-                        return parsed
+                        self.last_error = None
+                        if parsed.get("ambiguous"):
+                            return {
+                                "status": "ambiguous",
+                                "reason": parsed.get("reason") or "Unclear which facts belong to which patient. Please separate each patient's note.",
+                                "patients": [],
+                            }
+                        pts = [p for p in (parsed.get("patients") or []) if isinstance(p, dict)]
+                        if pts:
+                            return {"status": "ok", "patients": pts}
                 except Exception as exc:
-                    logger.warning("LLM extraction failed (%s): %s", model, exc)
+                    self.last_error = f"{model}: {exc}"
+                    logger.warning("LLM multi-patient extraction failed (%s): %s", model, exc)
 
-        # Deterministic fallback extractor
+        # Deterministic per-block fallback extractor (no today's date fallback!)
+        extracted_list: list[dict[str, Any]] = []
+        for blk in (blocks if blocks else [text]):
+            blk_ids = sorted(set(m.lower() for m in re.findall(r"\b(p\d{3,4})\b", blk, flags=re.IGNORECASE)))
+            if len(blk_ids) > 1:
+                return {
+                    "status": "ambiguous",
+                    "reason": f"Ambiguous note: multiple patient IDs ({', '.join(blk_ids)}) in one block.",
+                    "patients": [],
+                }
+            single = self._deterministic_extract_block(blk)
+            if single:
+                extracted_list.append(single)
+
+        if not extracted_list:
+            return {"status": "empty", "patients": []}
+        return {"status": "ok", "patients": extracted_list}
+
+    def _deterministic_extract_block(self, text: str) -> dict[str, Any]:
         lower = text.strip().lower()
+        # Extract explicit event date from the text, otherwise 'date not stated'
+        date_m = re.search(r"\b(20\d{2}-\d{2}-\d{2}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2})\b", text, re.IGNORECASE)
+        event_iso = parse_to_iso_date(date_m.group(1)) if date_m else None
+        event_date = event_iso or "date not stated"
+
         extracted: dict[str, Any] = {
             "patient_identity": {},
             "conditions": [],
             "medicines": [],
             "allergies_reactions": [],
-            "visit": {"date": date.today().isoformat(), "findings": "", "vitals": {}, "labs": {}, "decisions": ""},
+            "visit": {"date": event_date, "findings": "", "vitals": {}, "labs": {}, "decisions": ""},
             "pending_tests_followups": [],
             "preferences": [],
             "safety_notes": [],
             "adherence_problems": [],
         }
 
-        name_m = re.search(r"(?:patient|name)\s*[:\-]\s*([A-Z][a-zA-Z.\s]{2,40})", text)
+        id_m = re.search(r"\b(p\d{3,4})\b", lower)
+        if id_m:
+            extracted["patient_identity"]["id"] = id_m.group(1)
+
+        name_m = re.search(r"(?:patient|name)\s*(?:\(\s*p\d+\s*\))?\s*[:\-]\s*([A-Z][a-zA-Z.\s]{2,40})", text)
         if name_m:
-            extracted["patient_identity"]["name"] = name_m.group(1).strip().rstrip(",.")
+            raw_nm = re.split(r"\s*\(|\s*,|\s*\d+\s*y", name_m.group(1).strip())[0].strip()
+            if raw_nm:
+                extracted["patient_identity"]["name"] = raw_nm
+
         age_m = re.search(r"\b(\d{1,3})\s*(?:y|yo|yrs|years old)\b", lower)
         if age_m:
             extracted["patient_identity"]["age"] = int(age_m.group(1))
@@ -650,6 +679,9 @@ class ClinicLLM:
         hba1c_m = re.search(r"\bHbA1c\s*[:=]?\s*(\d+(?:\.\d+)?%?)", text, re.IGNORECASE)
         if hba1c_m:
             extracted["visit"]["labs"]["HbA1c"] = hba1c_m.group(1)
+        fpg_m = re.search(r"\bfasting glucose\s*[:=]?\s*(\d+(?:\.\d+)?\s*(?:mg/dL)?)", text, re.IGNORECASE)
+        if fpg_m:
+            extracted["visit"]["labs"]["fasting glucose"] = fpg_m.group(1).strip()
 
         if "stopped" in lower or "discontinued" in lower:
             stop_m = re.search(r"(?:stopped|discontinued)\s+([a-zA-Z0-9-]+)", lower)
@@ -657,13 +689,13 @@ class ClinicLLM:
                 extracted["medicines"].append({
                     "name": stop_m.group(1).capitalize(),
                     "status": "stopped",
-                    "stop_date": date.today().isoformat(),
+                    "stop_date": event_date,
                     "reason": "Mentioned in clinical note",
                 })
         if "allergic" in lower or "allergy" in lower or "nausea" in lower or "rash" in lower:
             extracted["allergies_reactions"].append(text.strip()[:140])
         if "pending" in lower or "overdue" in lower or "due" in lower:
-            extracted["pending_tests_followups"].append({"item": text.strip()[:100], "status": "pending", "due_date": ""})
+            extracted["pending_tests_followups"].append({"item": text.strip()[:100], "status": "pending", "due_date": event_iso or ""})
         if "prefers" in lower or "language" in lower:
             extracted["preferences"].append(text.strip()[:120])
 
@@ -681,6 +713,17 @@ class ClinicLLM:
             extracted["visit"]["labs"],
         ])
         return extracted if has_anything else {}
+
+    def extract_clinical_facts(
+        self,
+        text: str,
+        active_patient: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Single-patient wrapper around extract_clinical_facts_multi."""
+        res = self.extract_clinical_facts_multi(text, active_patient=active_patient)
+        if res.get("status") == "ok" and res.get("patients"):
+            return res["patients"][0]
+        return {}
 
     def generate_patient_snapshot(
         self,
@@ -703,7 +746,7 @@ class ClinicLLM:
                 f"Cover: (1) Overdue/pending items vs today ({date.today().isoformat()}), (2) Safety alerts/allergies/interactions, "
                 f"(3) Trends over visits, (4) Adherence/follow-up issues, (5) Preferences for next visit. Never invent facts or doses."
             )
-            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL):
                 try:
                     resp = self.client.chat.completions.create(
                         model=model,
@@ -716,8 +759,10 @@ class ClinicLLM:
                     )
                     content = (resp.choices[0].message.content or "").strip()
                     if content:
+                        self.last_error = None
                         return content
                 except Exception as exc:
+                    self.last_error = f"{model}: {exc}"
                     logger.warning("Snapshot generation failed (%s): %s", model, exc)
 
         # Deterministic 5-8 line fallback snapshot
@@ -787,7 +832,7 @@ class ClinicLLM:
         )
         without_text = ""
         if self.client is not None:
-            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL):
                 try:
                     resp = self.client.chat.completions.create(
                         model=model,
@@ -800,8 +845,10 @@ class ClinicLLM:
                     )
                     without_text = (resp.choices[0].message.content or "").strip()
                     if without_text:
+                        self.last_error = None
                         break
                 except Exception as exc:
+                    self.last_error = f"{model}: {exc}"
                     logger.warning("Compare without-memory failed (%s): %s", model, exc)
 
         if not without_text:
@@ -881,7 +928,7 @@ class ClinicLLM:
                 f"Doctor note: {extra_note or 'Continue regular follow-up.'}\n"
                 f"Keep it to 4-5 short lines. Label it clearly for doctor review before sending."
             )
-            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL):
                 try:
                     resp = self.client.chat.completions.create(
                         model=model,
@@ -894,8 +941,10 @@ class ClinicLLM:
                     )
                     text = (resp.choices[0].message.content or "").strip()
                     if text:
+                        self.last_error = None
                         return {"language": target_lang, "message": text}
                 except Exception as exc:
+                    self.last_error = f"{model}: {exc}"
                     logger.warning("Patient message generation failed (%s): %s", model, exc)
 
         # Deterministic fallback
@@ -928,7 +977,7 @@ class ClinicLLM:
             return s
 
         if self.client is not None and len(raw_text) > 180:
-            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL, TERTIARY_MODEL):
                 try:
                     resp = self.client.chat.completions.create(
                         model=model,

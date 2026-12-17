@@ -28,6 +28,24 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 
+def parse_to_iso_date(raw_date: str | None) -> str | None:
+    """Parse YYYY-MM-DD or '9 Apr 2026' into YYYY-MM-DD; return None if not a valid date."""
+    if not raw_date:
+        return None
+    s = str(raw_date).strip()
+    if not s or s.lower() == "date not stated":
+        return None
+    m = re.search(r"(20\d{2}-\d{2}-\d{2})", s)
+    if m:
+        return m.group(1)
+    for fmt in ("%d %b %Y", "%d %B %Y", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
 def format_display_date(raw_date: str | None) -> str:
     """Format YYYY-MM-DD as '9 Apr 2026', or 'date not stated' if missing."""
     if not raw_date:
@@ -199,6 +217,7 @@ class ClinicMemoryManager:
             logger.info("ClinicMemoryManager connected to Hindsight at %s", self.base_url)
 
         self._known_banks: set[str] = set()
+        self.last_error: str | None = None
 
     def _hindsight_client(self) -> Hindsight:
         """Create a thread-safe Hindsight client bound to the current thread's event loop."""
@@ -227,6 +246,7 @@ class ClinicMemoryManager:
             try:
                 self._hindsight_client().create_bank(bank_id=bank_id, name=name, mission=mission)
             except Exception as exc:
+                self.last_error = f"create_bank({bank_id}): {exc}"
                 logger.warning("create_bank(%s) failed or already exists: %s", bank_id, exc)
         else:
             self._fallback.create_bank(bank_id=bank_id, name=name, mission=mission)
@@ -244,6 +264,7 @@ class ClinicMemoryManager:
             try:
                 self._hindsight_client().delete_bank(bank_id=bank_id)
             except Exception as exc:
+                self.last_error = f"delete_bank({bank_id}): {exc}"
                 logger.warning("delete_bank(%s) failed or bank absent: %s", bank_id, exc)
 
     def ensure_doctor_bank(self, doctor_id: str) -> str:
@@ -260,24 +281,13 @@ class ClinicMemoryManager:
             try:
                 self._hindsight_client().create_bank(bank_id=bank_id, name=name, mission=mission)
             except Exception as exc:
+                self.last_error = f"create_bank({bank_id}): {exc}"
                 logger.warning("create_bank(%s) failed or already exists: %s", bank_id, exc)
         else:
             self._fallback.create_bank(bank_id=bank_id, name=name, mission=mission)
 
         self._known_banks.add(bank_id)
         return bank_id
-
-    def delete_patient_bank(self, patient_id: str) -> None:
-        """Delete a patient's Hindsight bank and clear fallback items."""
-        bank_id = self.patient_bank_id(patient_id)
-        self._known_banks.discard(bank_id)
-        self._fallback._items.pop(bank_id, None)
-        self._fallback._banks.pop(bank_id, None)
-        if self.mode == "hindsight" and self._client is not None:
-            try:
-                self._hindsight_client().delete_bank(bank_id=bank_id)
-            except Exception as exc:
-                logger.warning("delete_bank(%s) failed or bank absent: %s", bank_id, exc)
 
     def retain_visit(
         self,
@@ -360,6 +370,7 @@ class ClinicMemoryManager:
                 )
                 return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "visit_date": visit_date, "response": str(resp)}
             except Exception as exc:
+                self.last_error = f"retain_visit({bank_id}): {exc}"
                 logger.warning("Hindsight retain_visit failed for %s, storing in local fallback: %s", bank_id, exc)
 
         resp = self._fallback.retain(
@@ -384,13 +395,25 @@ class ClinicMemoryManager:
             try:
                 resp = self._hindsight_client().recall(bank_id=bank_id, query=query, max_tokens=max_tokens, budget="mid")
                 results: list[RecalledMemory] = []
+                target_pid_norm = patient_id.lower().removeprefix("patient-")
                 for item in getattr(resp, "results", []) or []:
                     meta = getattr(item, "metadata", None) or {}
+                    meta_pid = str(meta.get("patient_id") or "").lower().removeprefix("patient-")
+                    if meta_pid and meta_pid != target_pid_norm:
+                        continue
+                    raw_text = str(getattr(item, "text", ""))
+                    other_ids = [pid.lower() for pid in re.findall(r"\b(p\d{3,4})\b", raw_text, flags=re.IGNORECASE)]
+                    if any(oid != target_pid_norm for oid in other_ids):
+                        continue
+
                     occurred = getattr(item, "occurred_start", None)
                     occurred_str = occurred.isoformat() if hasattr(occurred, "isoformat") else (str(occurred) if occurred else None)
-                    raw_source = meta.get("visit_date") or meta.get("source") or (occurred_str[:10] if occurred_str else None)
-                    disp_date = format_display_date(raw_source)
-                    cleaned_txt = clean_memory_text(str(getattr(item, "text", "")))
+                    if meta.get("visit_date") == "date not stated" or "date not stated" in raw_text.lower():
+                        disp_date = "date not stated"
+                    else:
+                        raw_source = meta.get("visit_date") or (occurred_str[:10] if occurred_str else None) or meta.get("source")
+                        disp_date = format_display_date(raw_source)
+                    cleaned_txt = clean_memory_text(raw_text)
                     results.append(
                         RecalledMemory(
                             id=str(getattr(item, "id", "")),
@@ -405,6 +428,7 @@ class ClinicMemoryManager:
                     )
                 return results
             except Exception as exc:
+                self.last_error = f"recall({bank_id}): {exc}"
                 logger.error("Hindsight recall failed for %s: %s", bank_id, exc)
                 return []
 
@@ -428,6 +452,7 @@ class ClinicMemoryManager:
                     "mode": "hindsight",
                 }
             except Exception as exc:
+                self.last_error = f"reflect({bank_id}): {exc}"
                 logger.error("Hindsight reflect failed for %s: %s", bank_id, exc)
                 return {"text": "", "based_on": [], "mode": "hindsight", "error": str(exc)}
 
@@ -472,6 +497,7 @@ class ClinicMemoryManager:
                 )
                 return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
             except Exception as exc:
+                self.last_error = f"retain_doctor_correction({bank_id}): {exc}"
                 logger.warning("Hindsight retain_doctor_correction failed for %s, storing in local fallback: %s", bank_id, exc)
 
         resp = self._fallback.retain(
@@ -511,6 +537,7 @@ class ClinicMemoryManager:
                     )
                 return results
             except Exception as exc:
+                self.last_error = f"recall_doctor_style({bank_id}): {exc}"
                 logger.error("Hindsight recall failed for %s: %s", bank_id, exc)
                 return []
 
@@ -526,10 +553,10 @@ class ClinicMemoryManager:
     ) -> dict[str, Any]:
         """Retain an individual extracted clinical fact using the real event date (or 'date not stated')."""
         bank_id = self.ensure_patient_bank(patient_id, patient_name=patient_name)
-        has_date = bool(fact_date and str(fact_date).strip() and str(fact_date).strip().lower() != "date not stated")
-        d_str = str(fact_date).strip()[:10] if has_date else "date not stated"
+        iso_date = parse_to_iso_date(fact_date)
+        d_str = iso_date if iso_date else "date not stated"
         disp_date = format_display_date(d_str)
-        ts = f"{d_str}T09:00:00Z" if has_date and re.match(r"^20\d{2}-\d{2}-\d{2}$", d_str) else None
+        ts = f"{iso_date}T09:00:00Z" if iso_date else None
         content = f"{fact_text} (Date: {disp_date})"
         metadata = {
             "patient_id": str(patient_id),
@@ -553,6 +580,7 @@ class ClinicMemoryManager:
                 resp = self._hindsight_client().retain(**kwargs)
                 return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
             except Exception as exc:
+                self.last_error = f"retain_extracted_fact({bank_id}): {exc}"
                 logger.warning("Hindsight retain_extracted_fact failed for %s, storing in local fallback: %s", bank_id, exc)
 
         resp = self._fallback.retain(
@@ -581,6 +609,7 @@ class ClinicMemoryManager:
                     "mode": "hindsight",
                 }
             except Exception as exc:
+                self.last_error = f"reflect_doctor_style({bank_id}): {exc}"
                 logger.error("Hindsight doctor reflect failed for %s: %s", bank_id, exc)
                 return {"text": "No doctor preferences learned yet.", "based_on": [], "mode": "hindsight"}
 
