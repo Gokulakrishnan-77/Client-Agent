@@ -14,7 +14,7 @@ import json
 import logging
 import os
 import time
-from typing import Any
+from typing import Any, Iterator
 
 from dotenv import load_dotenv
 from groq import Groq
@@ -337,3 +337,91 @@ class ClinicLLM:
             "model": "grounded-local-fallback",
             "applied_style_count": len(doctor_style_memories),
         }
+
+    def stream_chat_reply(
+        self,
+        user_message: str,
+        history: list[dict[str, str]],
+        patient: dict[str, Any] | None,
+        recalled_memories: list[dict[str, Any]],
+        doctor_memories: list[dict[str, Any]],
+        gap_flags: list[dict[str, Any]],
+        tool_checks: list[dict[str, Any]],
+    ) -> Iterator[str]:
+        """
+        Stream a markdown-formatted clinical continuity reply word-by-word/chunk-by-chunk.
+        Uses Groq streaming (`openai/gpt-oss-120b` -> fallback `qwen/qwen3-32b`) and
+        falls back to grounded streaming if Groq is unavailable.
+        """
+        compact_mems = [
+            {"source": m.get("source", "Record"), "text": str(m.get("text", ""))[:260]}
+            for m in recalled_memories[:10]
+        ]
+        compact_doc = [
+            {"source": m.get("source", "Doctor Bank"), "text": str(m.get("text", ""))[:220]}
+            for m in doctor_memories[:4]
+        ]
+
+        context_block = (
+            f"PATIENT CONTEXT: {json.dumps({'id': patient['id'], 'name': patient['name'], 'age': patient['age'], 'gender': patient['gender'], 'conditions': patient.get('conditions', []), 'current_medications': patient.get('current_medications', []), 'language': patient.get('language_preference')}) if patient else 'No specific patient matched in message (general clinic query).'}\n\n"
+            f"RECALLED HINDSIGHT MEMORIES:\n{json.dumps(compact_mems, indent=2)}\n\n"
+            f"DETECTED GAP FLAGS:\n{json.dumps(gap_flags[:6], indent=2)}\n\n"
+            f"DOCTOR PREFERENCES / CORRECTIONS:\n{json.dumps(compact_doc, indent=2)}\n\n"
+            f"TOOL CHECKS:\n{json.dumps(tool_checks[:5], indent=2)}\n\n"
+            f"Format your response cleanly in Markdown (use bullet lists, bold headings, or tables where helpful) and cite sources like [Visit YYYY-MM-DD]."
+        )
+
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": CLINICAL_SYSTEM_PROMPT + "\n\n" + context_block}
+        ]
+        for h in history[-6:]:
+            messages.append({"role": h["role"], "content": h["content"]})
+        messages.append({"role": "user", "content": user_message})
+
+        if self.client is not None:
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+                try:
+                    stream = self.client.chat.completions.create(
+                        model=model,
+                        messages=messages,
+                        temperature=0.25,
+                        max_tokens=900,
+                        stream=True,
+                    )
+                    yielded = False
+                    for chunk in stream:
+                        delta = chunk.choices[0].delta.content if chunk.choices else None
+                        if delta:
+                            yielded = True
+                            yield delta
+                    if yielded:
+                        return
+                except Exception as exc:
+                    logger.warning("Groq stream failed (model=%s): %s", model, exc)
+
+        # Grounded fallback streamed word-by-word
+        fallback_lines: list[str] = []
+        if patient:
+            fallback_lines.append(f"### Continuity Summary — {patient['name']} ({patient['age']}y {patient['gender']})")
+            if recalled_memories:
+                for m in recalled_memories[:4]:
+                    fallback_lines.append(f"- {m.get('text', '').splitlines()[0]} **[{m.get('source', 'Record')}]**")
+            else:
+                fallback_lines.append("- Longitudinal records: **not found in records**.")
+            if gap_flags:
+                fallback_lines.append("\n**Flagged Gaps:**")
+                for f in gap_flags[:4]:
+                    fallback_lines.append(f"- **{f['title']}**: {f['detail']} *({f['source']})*")
+            if tool_checks:
+                fallback_lines.append("\n**Tool Checks:**")
+                for t in tool_checks[:3]:
+                    fallback_lines.append(f"- {t.get('description') or t.get('notes', '')} *({t.get('source', 'Tool')})*")
+        else:
+            fallback_lines.append(
+                "Please mention a patient name or ID (e.g. **Ramesh Kulkarni** or **p001**) so I can recall their Hindsight longitudinal history, or ask about a drug interaction or lab range."
+            )
+
+        text = "\n".join(fallback_lines)
+        for word in text.split(" "):
+            yield word + " "
+            time.sleep(0.015)

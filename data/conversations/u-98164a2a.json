@@ -1,0 +1,17 @@
+[
+  {
+    "id": "conv-63d87810",
+    "title": "Summarize Ramesh Kulkarni (p001) drug reactions.",
+    "updated_at": "2026-12-17T08:18:07.008378+00:00",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarize Ramesh Kulkarni (p001) drug reactions."
+      },
+      {
+        "role": "assistant",
+        "content": "**Drug Reaction Summary \u2013 Ramesh Kulkarni (p001)**  \n\n| Date / Source | Drug Involved | Reaction / Symptoms | Notes |\n|---------------|--------------|---------------------|-------|\n| 2026\u201106\u201112 (Visit) | Metformin | Persistent nausea, upper abdominal discomfort, dizziness; severe nausea and vomiting leading to discontinuation | Documented as an adverse drug reaction and the medication was stopped on this date\u3010Visit 2026-06-12\u3011 |\n| 2026\u201106\u201112 (Visit) | Metformin | Same reaction reiterated (persistent nausea, upper abdominal discomfort, dizziness) after taking the drug\u3010Visit 2026-06-12\u3011 |\n| 2026\u201110\u201105 (Visit) | Metformin | Mild morning fatigue; documented allergy causing gastrointestinal (GI) nausea | Recorded as a \u201cdocumented allergy to Metformin\u201d\u3010Visit 2026-10-05\u3011 |\n| 2026\u201110\u201105 (Visit) | Metformin | History of GI nausea (allergy) noted again in the same visit\u3010Visit 2026-10-05\u3011 |\n\n**Key Points for Continuity**\n\n- **Metformin intolerance** is clearly established (high\u2011severity drug reaction flag) and has resulted in discontinuation.  \n- The patient reports **GI\u2011related symptoms** (nausea, upper abdominal discomfort) and **dizziness** after Metformin exposure.  \n- **Allergy label** for Metformin should be maintained in the medication list to prevent future prescribing.  \n- No other drug reactions are recorded in the current records; the patient\u2019s other medications (Telmisartan, Glimepiride) have no documented adverse events.  \n\n*All information above is drawn directly from the recalled visit notes; no additional assumptions have been made.*"
+      }
+    ]
+  }
+]

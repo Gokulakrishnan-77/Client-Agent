@@ -5,6 +5,7 @@ FastAPI entrypoint for Clinic Continuity Agent.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,12 +26,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Explicit origins + regex so httpOnly cookies and Vercel/localhost frontends work cleanly
+allowed_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+if os.getenv("FRONTEND_URL"):
+    allowed_origins.append(os.getenv("FRONTEND_URL").rstrip("/"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"^https://.*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(router)
+
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"status": "ok", "service": "Clinic Continuity Agent", "health": "/api/health"}

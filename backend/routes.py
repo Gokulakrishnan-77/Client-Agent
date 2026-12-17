@@ -6,17 +6,30 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.auth import (
+    authenticate_user,
+    clear_session_cookie,
+    get_current_user,
+    register_user,
+    require_user,
+    set_session_cookie,
+)
 from backend.llm import ClinicLLM
 from backend.memory import ClinicMemoryManager
 from backend.tools import check_interaction, detect_gaps_from_memories, lab_range_check
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "patients.json"
+CONV_DIR = Path(__file__).resolve().parent.parent / "data" / "conversations"
 
 router = APIRouter(prefix="/api")
 
@@ -289,3 +302,225 @@ def api_check_interaction(req: InteractionCheckRequest) -> dict[str, Any]:
 @router.post("/tools/lab-check")
 def api_lab_check(req: LabCheckRequest) -> dict[str, Any]:
     return lab_range_check(req.test, req.value)
+
+
+# ---------------------------------------------------------------------------
+# Auth & Session Routes (Task 4)
+# ---------------------------------------------------------------------------
+
+
+class SignupRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@router.post("/auth/signup")
+def auth_signup(req: SignupRequest, request: Request, response: Response) -> dict[str, Any]:
+    user = register_user(req.name, req.email, req.password)
+    token = set_session_cookie(response, request, user)
+    return {"user": user, "token": token}
+
+
+@router.post("/auth/login")
+def auth_login(req: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    user = authenticate_user(req.email, req.password)
+    token = set_session_cookie(response, request, user)
+    return {"user": user, "token": token}
+
+
+@router.post("/auth/logout")
+def auth_logout(request: Request, response: Response) -> dict[str, str]:
+    clear_session_cookie(response, request)
+    return {"status": "logged_out"}
+
+
+@router.get("/auth/me")
+def auth_me(request: Request) -> dict[str, Any]:
+    user = require_user(request)
+    return {"user": user}
+
+
+# ---------------------------------------------------------------------------
+# ChatGPT-Style Conversations & Streaming Chat (Task 3)
+# ---------------------------------------------------------------------------
+
+
+def _user_conv_path(user_id: str) -> Path:
+    CONV_DIR.mkdir(parents=True, exist_ok=True)
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "_", user_id)
+    return CONV_DIR / f"{safe_id}.json"
+
+
+def _load_conversations(user_id: str) -> list[dict[str, Any]]:
+    path = _user_conv_path(user_id)
+    if not path.exists():
+        return []
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _save_conversations(user_id: str, convs: list[dict[str, Any]]) -> None:
+    path = _user_conv_path(user_id)
+    path.write_text(json.dumps(convs, indent=2), encoding="utf-8")
+
+
+def _match_patient_from_text(text: str) -> dict[str, Any] | None:
+    lower = text.lower()
+    patients = get_patients()
+    # Match explicit patient ID (e.g., p001) or full/first+last name
+    for p in patients:
+        if p["id"].lower() in lower or p["name"].lower() in lower:
+            return p
+    for p in patients:
+        parts = [part.lower() for part in p["name"].split() if len(part) >= 4]
+        if any(part in lower for part in parts):
+            return p
+    return None
+
+
+class ChatStreamRequest(BaseModel):
+    conversation_id: str | None = None
+    message: str = Field(..., min_length=1)
+
+
+@router.get("/conversations")
+def list_conversations(request: Request) -> list[dict[str, Any]]:
+    user = get_current_user(request)
+    uid = user["id"] if user else "guest"
+    convs = _load_conversations(uid)
+    return [
+        {
+            "id": c["id"],
+            "title": c["title"],
+            "updated_at": c["updated_at"],
+            "message_count": len(c.get("messages", [])),
+        }
+        for c in sorted(convs, key=lambda x: x.get("updated_at", ""), reverse=True)
+    ]
+
+
+@router.post("/conversations")
+def create_conversation(request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    uid = user["id"] if user else "guest"
+    convs = _load_conversations(uid)
+    conv = {
+        "id": f"conv-{uuid.uuid4().hex[:8]}",
+        "title": "New Chat",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "messages": [],
+    }
+    convs.insert(0, conv)
+    _save_conversations(uid, convs)
+    return conv
+
+
+@router.get("/conversations/{conv_id}")
+def get_conversation(conv_id: str, request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    uid = user["id"] if user else "guest"
+    for c in _load_conversations(uid):
+        if c["id"] == conv_id:
+            return c
+    raise HTTPException(status_code=404, detail="Conversation not found")
+
+
+@router.delete("/conversations/{conv_id}")
+def delete_conversation(conv_id: str, request: Request) -> dict[str, str]:
+    user = get_current_user(request)
+    uid = user["id"] if user else "guest"
+    convs = [c for c in _load_conversations(uid) if c["id"] != conv_id]
+    _save_conversations(uid, convs)
+    return {"status": "deleted"}
+
+
+@router.post("/chat/stream")
+def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
+    seed_fallback_if_needed()
+    user = get_current_user(request)
+    uid = user["id"] if user else "guest"
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+
+    convs = _load_conversations(uid)
+    conv = next((c for c in convs if c["id"] == req.conversation_id), None) if req.conversation_id else None
+    if conv is None:
+        conv = {
+            "id": req.conversation_id or f"conv-{uuid.uuid4().hex[:8]}",
+            "title": req.message.strip()[:48] + ("..." if len(req.message.strip()) > 48 else ""),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "messages": [],
+        }
+        convs.insert(0, conv)
+    elif not conv.get("messages"):
+        conv["title"] = req.message.strip()[:48] + ("..." if len(req.message.strip()) > 48 else "")
+
+    history = list(conv.get("messages", []))
+    conv.setdefault("messages", []).append({"role": "user", "content": req.message})
+    conv["updated_at"] = datetime.now(timezone.utc).isoformat()
+    _save_conversations(uid, convs)
+
+    # Recall Hindsight memories if a patient is mentioned (or check prior messages for patient context)
+    patient = _match_patient_from_text(req.message)
+    if patient is None:
+        for prev in reversed(history):
+            patient = _match_patient_from_text(prev.get("content", ""))
+            if patient:
+                break
+
+    recalled_dicts: list[dict[str, Any]] = []
+    gap_flags: list[dict[str, Any]] = []
+    tool_checks: list[dict[str, Any]] = []
+
+    if patient:
+        recalled_dicts = [
+            m.to_dict()
+            for m in memory_manager.recall_patient_context(
+                patient_id=patient["id"],
+                query=req.message,
+            )
+        ]
+        gap_flags = detect_gaps_from_memories(recalled_dicts)
+        meds = patient.get("current_medications", [])
+        for i in range(len(meds)):
+            for j in range(i + 1, len(meds)):
+                chk = check_interaction(meds[i], meds[j])
+                if chk["has_interaction"]:
+                    tool_checks.append(chk)
+
+    doctor_memories = [
+        m.to_dict()
+        for m in memory_manager.recall_doctor_style(doctor_id=doctor_id, query=req.message)
+    ]
+
+    def event_generator():
+        full_reply_parts: list[str] = []
+        for token in llm_client.stream_chat_reply(
+            user_message=req.message,
+            history=history,
+            patient=patient,
+            recalled_memories=recalled_dicts,
+            doctor_memories=doctor_memories,
+            gap_flags=gap_flags,
+            tool_checks=tool_checks,
+        ):
+            full_reply_parts.append(token)
+            yield f"data: {json.dumps({'token': token})}\n\n"
+
+        full_reply = "".join(full_reply_parts).strip()
+        # Persist assistant reply
+        latest_convs = _load_conversations(uid)
+        for c in latest_convs:
+            if c["id"] == conv["id"]:
+                c["messages"].append({"role": "assistant", "content": full_reply})
+                c["updated_at"] = datetime.now(timezone.utc).isoformat()
+                break
+        _save_conversations(uid, latest_convs)
+
+        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'recalled_count': len(recalled_dicts), 'patient_name': patient['name'] if patient else None})}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
