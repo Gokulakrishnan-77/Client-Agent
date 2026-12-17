@@ -19,5 +19,40 @@
     "email": "doc_8eddbf@clinic.test",
     "doctor_id": "dr-dr-priya-nair",
     "password_hash": "fb8ba7fecf32469f86ef767d8c6d492f$ee70180570902a1364a09036ca0f644231a73942bd8a8f1f187c128bb79f9800"
+  },
+  {
+    "id": "u-558f535f",
+    "name": "Dr. Vikram Rao",
+    "email": "doc_0bd7c5@clinic.test",
+    "doctor_id": "dr-dr-vikram-rao",
+    "password_hash": "1812e8a3d46a426abd8ca3dab2a3822a$bdf8e2386f7e7a3f65fe765210edf2504fd16d51e480e7a71f797cda5ca0a383"
+  },
+  {
+    "id": "u-8108cc0f",
+    "name": "Dr. Priya Nair",
+    "email": "doc_a54ba3@clinic.test",
+    "doctor_id": "dr-dr-priya-nair",
+    "password_hash": "dd9a025226854b8b96419f0e2e925342$883d60794a636d2c0c0e88d45a39472cb6cd1597fbafeedfd6283860549f51a7"
+  },
+  {
+    "id": "u-cf32a0c4",
+    "name": "Dr. Arjun Reddy",
+    "email": "tier_3f7381@clinic.test",
+    "doctor_id": "dr-dr-arjun-reddy",
+    "password_hash": "830a243bb9084738b22da96e236000f2$85460bee47884689bbee6d64167518eced803e19164fa9053d09f415fba9eb89"
+  },
+  {
+    "id": "u-4db1cd4a",
+    "name": "Dr. Priya Nair",
+    "email": "doc_207bd8@clinic.test",
+    "doctor_id": "dr-dr-priya-nair",
+    "password_hash": "1ed1d3dc577342b1a432c02e6c2f34b4$99490cb5eb08901444404116e2d0ac5d54dbeeb7de20841ca2b3974d5280b6e3"
+  },
+  {
+    "id": "u-dab254f5",
+    "name": "Dr. Arjun Reddy",
+    "email": "tier_13c831@clinic.test",
+    "doctor_id": "dr-dr-arjun-reddy",
+    "password_hash": "97634bf5aa3b405a9f1c32bb98df9e3a$2eadb770781bf78da28b03fd93c11d89a945e00ffbee884c5ea80b71aed7d20b"
   }
 ]

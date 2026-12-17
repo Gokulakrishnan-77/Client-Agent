@@ -1,0 +1,38 @@
+[
+  {
+    "id": "aud-d9acf3",
+    "time": "2026-12-17T09:48:48.453054+00:00",
+    "user": "doc_207bd8@clinic.test",
+    "patient": "Ramesh Kumar (p001)",
+    "question": "What is patient 1 allergic to?",
+    "memories_used": 55,
+    "tools_called": []
+  },
+  {
+    "id": "aud-152095",
+    "time": "2026-12-17T09:48:44.071282+00:00",
+    "user": "doc_207bd8@clinic.test",
+    "patient": "Ramesh Kumar (p001)",
+    "question": "Patient: Ramesh Kumar, 54y Male. BP: 148/92, HbA1c: 8.2%. Allergic to Metformin (nausea). Pending HbA1c due 2026-07-01.",
+    "memories_used": 51,
+    "tools_called": []
+  },
+  {
+    "id": "aud-5d56f3",
+    "time": "2026-12-17T09:30:52.867087+00:00",
+    "user": "doc_a54ba3@clinic.test",
+    "patient": "Ramesh Kumar (p001)",
+    "question": "What is patient 1 allergic to?",
+    "memories_used": 59,
+    "tools_called": []
+  },
+  {
+    "id": "aud-c8894a",
+    "time": "2026-12-17T09:30:34.416940+00:00",
+    "user": "doc_a54ba3@clinic.test",
+    "patient": "Ramesh Kumar (p001)",
+    "question": "Patient: Ramesh Kumar, 54y Male. BP: 148/92, HbA1c: 8.2%. Allergic to Metformin (nausea). Pending HbA1c due 2026-07-01.",
+    "memories_used": 53,
+    "tools_called": []
+  }
+]

@@ -24,6 +24,18 @@ from backend.auth import (
     require_user,
     set_session_cookie,
 )
+from backend.clinical_ops import (
+    append_audit_log,
+    build_todays_worklist,
+    get_audit_logs,
+    get_learning_curve,
+    query_clinic_insights,
+    record_interaction_metric,
+    replay_demo_learning_curve,
+    reset_demo,
+    run_evaluation_scorecard,
+    seed_demo_patients,
+)
 from backend.llm import ClinicLLM
 from backend.memory import ClinicMemoryManager
 from backend.registry import (
@@ -34,7 +46,7 @@ from backend.registry import (
     resolve_patient,
     save_registry,
 )
-from backend.tools import check_interaction, detect_gaps_from_memories, lab_range_check
+from backend.tools import check_interaction, detect_gaps_from_memories, guideline_lookup, lab_range_check
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "patients.json"
 CONV_DIR = Path(__file__).resolve().parent.parent / "data" / "conversations"
@@ -499,15 +511,206 @@ def doctor_feedback(req: DoctorFeedbackRequest, request: Request) -> dict[str, A
         category=category,
     )
     learned = memory_manager.reflect_doctor_style(doctor_id=doctor_id)
+    record_interaction_metric(
+        doctor_id=doctor_id,
+        clarifying_needed=False,
+        not_found=False,
+        memories_used=1,
+        thumbs_up=(req.rating == "up"),
+        correction_needed=(req.rating in ("down", "edit")),
+    )
     return {"status": "saved", "retained": retained, "learned": learned}
 
 
-@router.get("/doctor/learned")
-def get_doctor_learned(request: Request) -> dict[str, Any]:
+# ---------------------------------------------------------------------------
+# Tier 2: Learning Curve & 15-Question Evaluation Scorecard
+# ---------------------------------------------------------------------------
+
+
+@router.get("/metrics/learning-curve")
+def api_get_learning_curve(request: Request) -> list[dict[str, Any]]:
     user = get_current_user(request)
     doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
-    learned = memory_manager.reflect_doctor_style(doctor_id=doctor_id)
-    return {"doctor_id": doctor_id, **learned}
+    return get_learning_curve(doctor_id)
+
+
+@router.post("/metrics/replay-demo")
+def api_replay_demo(request: Request) -> list[dict[str, Any]]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    return replay_demo_learning_curve(doctor_id)
+
+
+@router.post("/eval/run")
+def api_run_eval(request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    return run_evaluation_scorecard(doctor_id, memory_manager)
+
+
+# ---------------------------------------------------------------------------
+# Tier 3: Today's Worklist, Clinic-Level Insights & Guidelines
+# ---------------------------------------------------------------------------
+
+
+@router.get("/worklist")
+def api_worklist(request: Request) -> list[dict[str, Any]]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    return build_todays_worklist(doctor_id)
+
+
+class ClinicInsightRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+
+
+@router.post("/clinic/insights")
+def api_clinic_insights(req: ClinicInsightRequest, request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    return query_clinic_insights(doctor_id, req.question, memory_manager)
+
+
+@router.get("/tools/guideline")
+def api_guideline(topic: str) -> dict[str, Any]:
+    return guideline_lookup(topic)
+
+
+# ---------------------------------------------------------------------------
+# Tier 4: Multilingual Patient Communication
+# ---------------------------------------------------------------------------
+
+
+class PatientMessageRequest(BaseModel):
+    language: str | None = None
+    extra_note: str = ""
+
+
+@router.post("/registry/patients/{patient_id}/patient-message")
+def api_patient_message(patient_id: str, req: PatientMessageRequest, request: Request) -> dict[str, str]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    patient = get_patient_by_id(doctor_id, patient_id)
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found in registry")
+    return llm_client.draft_patient_message(patient, language=req.language, extra_note=req.extra_note)
+
+
+# ---------------------------------------------------------------------------
+# Tier 5: Audit Log & Demo Mode
+# ---------------------------------------------------------------------------
+
+
+@router.get("/audit-log")
+def api_audit_log(request: Request) -> list[dict[str, Any]]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    return get_audit_logs(doctor_id)
+
+
+@router.post("/demo/seed")
+def api_demo_seed(request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    patients = seed_demo_patients(doctor_id, memory_manager)
+    return {"status": "seeded", "count": len(patients), "patients": patients}
+
+
+@router.post("/demo/reset")
+def api_demo_reset(request: Request) -> dict[str, str]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    reset_demo(doctor_id)
+    return {"status": "reset"}
+
+
+@router.get("/doctor/learned")
+def get_doctor_learned(request: Request, patient_id: str | None = None) -> dict[str, Any]:
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    doctor_learned = memory_manager.reflect_doctor_style(doctor_id=doctor_id)
+    patient_learned = None
+    if patient_id:
+        patient_learned = memory_manager.reflect_patient_summary(
+            patient_id=patient_id,
+            query="What patterns, follow-up habits, preferences, and recurring risks have you learned about this patient?",
+        )
+    return {
+        "doctor_id": doctor_id,
+        "text": doctor_learned.get("text", ""),
+        "doctor_learned": doctor_learned,
+        "patient_learned": patient_learned,
+    }
+
+
+class CompareRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+    patient_id: str | None = None
+
+
+@router.post("/chat/compare")
+def chat_compare(req: CompareRequest, request: Request) -> dict[str, Any]:
+    """Tier 1.1: Memory Lens side-by-side comparison (Without Memory vs With Hindsight Memory)."""
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+
+    resolution = resolve_patient(doctor_id, req.question, active_patient_id=req.patient_id)
+    patient = resolution.get("patient")
+
+    recalled_dicts: list[dict[str, Any]] = []
+    tool_checks: list[dict[str, Any]] = []
+    if patient:
+        by_id = memory_manager.recall_patient_context(patient_id=patient["id"], query=f"{patient['id']} {req.question}")
+        by_name = memory_manager.recall_patient_context(patient_id=patient["id"], query=f"{patient['name']} {req.question}")
+        seen = set()
+        for m in list(by_id) + list(by_name):
+            if m.text not in seen:
+                seen.add(m.text)
+                recalled_dicts.append(m.to_dict())
+        active_meds = [m.get("name", "") for m in patient.get("medicines", []) if str(m.get("status", "active")).lower() != "stopped"]
+        for i in range(len(active_meds)):
+            for j in range(i + 1, len(active_meds)):
+                chk = check_interaction(active_meds[i], active_meds[j])
+                if chk["has_interaction"]:
+                    tool_checks.append(chk)
+
+    doctor_memories = [m.to_dict() for m in memory_manager.recall_doctor_style(doctor_id=doctor_id, query=req.question)]
+    res = llm_client.compare_with_and_without_memory(
+        question=req.question,
+        patient=patient,
+        recalled_memories=recalled_dicts,
+        doctor_memories=doctor_memories,
+        tool_checks=tool_checks,
+    )
+    res["patient"] = {"id": patient["id"], "name": patient["name"]} if patient else None
+    return res
+
+
+@router.get("/registry/patients/{patient_id}/memory-panel")
+def get_patient_memory_panel(patient_id: str, request: Request, query: str = "visits medicines allergies pending preferences") -> dict[str, Any]:
+    """Tier 1.2: Right-side Memory Panel & Timeline data for the active patient."""
+    user = get_current_user(request)
+    doctor_id = user["doctor_id"] if user else os.getenv("DEFAULT_DOCTOR_ID", "dr-sharma")
+    patient = get_patient_by_id(doctor_id, patient_id)
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found in registry")
+
+    recalled = [
+        m.to_dict()
+        for m in memory_manager.recall_patient_context(
+            patient_id=patient["id"],
+            query=f"{patient['id']} {patient['name']} {query}",
+        )
+    ]
+    patient_reflection = memory_manager.reflect_patient_summary(
+        patient_id=patient["id"],
+        query="Summarize longitudinal patterns, preferences, and recurring risks for this patient.",
+    )
+    return {
+        "patient": patient,
+        "recalled_memories": recalled,
+        "patient_reflection": patient_reflection,
+    }
 
 
 @router.get("/conversations")
@@ -756,6 +959,24 @@ def chat_stream(req: ChatStreamRequest, request: Request) -> StreamingResponse:
                 break
         _save_conversations(uid, latest_convs)
 
-        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'active_patient': {'id': patient['id'], 'name': patient['name']} if patient else None, 'recalled_count': len(recalled_dicts), 'followups': llm_client.build_followup_suggestions(patient)})}\n\n"
+        # Tier 2 & 5: Record audit log + learning curve metric
+        tools_used = [t.get("source", "tool") for t in tool_checks]
+        append_audit_log(
+            doctor_id=doctor_id,
+            user_email=user["email"] if user else "guest",
+            patient_id=patient["id"] if patient else None,
+            patient_name=patient["name"] if patient else None,
+            question=req.message,
+            memories_used=len(recalled_dicts),
+            tools_called=tools_used,
+        )
+        record_interaction_metric(
+            doctor_id=doctor_id,
+            clarifying_needed=(patient is None and not is_general_query),
+            not_found=("not found in records" in full_reply.lower()),
+            memories_used=len(recalled_dicts),
+        )
+
+        yield f"data: {json.dumps({'done': True, 'conversation_id': conv['id'], 'title': conv['title'], 'active_patient': {'id': patient['id'], 'name': patient['name']} if patient else None, 'recalled_count': len(recalled_dicts), 'recalled_memories': recalled_dicts[:10], 'applied_preferences': [m.get('text', '')[:100] for m in doctor_memories[:2]], 'followups': llm_client.build_followup_suggestions(patient)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

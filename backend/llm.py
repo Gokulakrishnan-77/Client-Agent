@@ -658,3 +658,144 @@ class ClinicLLM:
         else:
             suggestions.append(f"Show vitals and lab trends for {patient['name']}")
         return suggestions[:3]
+
+    def compare_with_and_without_memory(
+        self,
+        question: str,
+        patient: dict[str, Any] | None,
+        recalled_memories: list[dict[str, Any]],
+        doctor_memories: list[dict[str, Any]],
+        tool_checks: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """
+        Tier 1.1: Memory Lens side-by-side comparison.
+        Runs the same question WITHOUT memory (generic) and WITH Hindsight memory (personalized),
+        returning both answers and a list of memory-only facts with their source dates.
+        """
+        # 1. Without memory (generic)
+        generic_prompt = (
+            f"Answer this doctor's question generically WITHOUT any patient-specific history or recalled memory. "
+            f"If patient-specific facts (allergies, past visits, overdue tests) are needed, state 'not found in records'.\n"
+            f"Question: {question}"
+        )
+        without_text = ""
+        if self.client is not None:
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+                try:
+                    resp = self.client.chat.completions.create(
+                        model=model,
+                        messages=[
+                            {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
+                            {"role": "user", "content": generic_prompt},
+                        ],
+                        temperature=0.2,
+                        max_tokens=350,
+                    )
+                    without_text = (resp.choices[0].message.content or "").strip()
+                    if without_text:
+                        break
+                except Exception as exc:
+                    logger.warning("Compare without-memory failed (%s): %s", model, exc)
+
+        if not without_text:
+            without_text = (
+                "Generic clinical view (Memory OFF): Patient-specific allergies, past drug reactions, "
+                "overdue tests, and prior visit trends are **not found in records**."
+            )
+
+        # 2. With Hindsight memory (personalized)
+        with_chunks = list(
+            self.stream_chat_reply(
+                user_message=question,
+                history=[],
+                patient=patient,
+                recalled_memories=recalled_memories,
+                doctor_memories=doctor_memories,
+                gap_flags=[],
+                tool_checks=tool_checks,
+            )
+        )
+        with_text = "".join(with_chunks).strip()
+
+        # Extract memory-only highlighted facts with source dates
+        memory_facts: list[dict[str, str]] = []
+        for m in recalled_memories[:6]:
+            memory_facts.append({
+                "fact": m.get("text", "").splitlines()[0][:140],
+                "source": m.get("source") or m.get("occurred_start") or "Hindsight Memory",
+                "type": m.get("type") or "fact",
+            })
+        if patient:
+            for alg in patient.get("allergies", []):
+                memory_facts.append({"fact": f"Allergy/Reaction: {alg}", "source": "Patient Record", "type": "safety"})
+            for pitem in patient.get("pending_items", []):
+                if str(pitem.get("status", "pending")).lower() == "pending":
+                    memory_facts.append({
+                        "fact": f"Pending/Overdue: {pitem.get('item')}",
+                        "source": f"Due {pitem.get('due_date') or 'unspecified'}",
+                        "type": "pending",
+                    })
+
+        return {
+            "question": question,
+            "without_memory": without_text,
+            "with_memory": with_text,
+            "memory_facts": memory_facts[:8],
+        }
+
+    def draft_patient_message(
+        self,
+        patient: dict[str, Any],
+        language: str | None = None,
+        extra_note: str = "",
+    ) -> dict[str, str]:
+        """Tier 4.11: Draft a short, plain WhatsApp-ready take-home message in Telugu, Hindi, or English."""
+        prefs_str = " ".join(patient.get("preferences", [])).lower()
+        target_lang = language or (
+            "Telugu" if "telugu" in prefs_str else ("Hindi" if "hindi" in prefs_str else "English")
+        )
+        pending = [
+            f"{p.get('item')} (due {p.get('due_date') or 'soon'})"
+            for p in patient.get("pending_items", [])
+            if str(p.get("status", "pending")).lower() == "pending"
+        ]
+        active_meds = [
+            f"{m.get('name')} {m.get('dose', '')}".strip()
+            for m in patient.get("medicines", [])
+            if str(m.get("status", "active")).lower() != "stopped"
+        ]
+
+        if self.client is not None:
+            prompt = (
+                f"Write a short, warm, plain-language WhatsApp take-home instruction for patient {patient['name']} "
+                f"in {target_lang}.\n"
+                f"Active medicines (ONLY list these, do not invent): {', '.join(active_meds) or 'As discussed'}\n"
+                f"Pending tests/follow-ups: {', '.join(pending) or 'None'}\n"
+                f"Doctor note: {extra_note or 'Continue regular follow-up.'}\n"
+                f"Keep it to 4-5 short lines. Label it clearly for doctor review before sending."
+            )
+            for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+                try:
+                    resp = self.client.chat.completions.create(
+                        model=model,
+                        messages=[
+                            {"role": "system", "content": CLINICAL_SYSTEM_PROMPT},
+                            {"role": "user", "content": prompt},
+                        ],
+                        temperature=0.2,
+                        max_tokens=300,
+                    )
+                    text = (resp.choices[0].message.content or "").strip()
+                    if text:
+                        return {"language": target_lang, "message": text}
+                except Exception as exc:
+                    logger.warning("Patient message generation failed (%s): %s", model, exc)
+
+        # Deterministic fallback
+        msg = (
+            f"Hello {patient['name']}, thank you for visiting the clinic today.\n"
+            f"Medicines: {', '.join(active_meds) or 'As advised by your doctor'}.\n"
+            f"Next test / visit: {', '.join(pending) or 'Follow up as scheduled'}.\n"
+            f"{extra_note or 'Please reply if you have any side effects.'}"
+        )
+        return {"language": target_lang, "message": msg}

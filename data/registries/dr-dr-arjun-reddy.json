@@ -1,0 +1,319 @@
+[
+  {
+    "id": "p001",
+    "name": "Ramesh Kumar",
+    "aliases": [
+      "kumar",
+      "mr kumar",
+      "mr. kumar",
+      "mrs. kumar",
+      "ms. kumar",
+      "p001",
+      "patient #1",
+      "patient 1",
+      "ramesh",
+      "ramesh kumar"
+    ],
+    "age": 54,
+    "sex": "Male",
+    "conditions": [
+      "Type 2 Diabetes Mellitus",
+      "Hypertension"
+    ],
+    "medicines": [
+      {
+        "name": "Telmisartan",
+        "dose": "40mg OD",
+        "status": "active",
+        "start_date": "2026-04-10",
+        "stop_date": "",
+        "reason": "Hypertension"
+      },
+      {
+        "name": "Metformin",
+        "dose": "500mg BD",
+        "status": "stopped",
+        "start_date": "2026-04-10",
+        "stop_date": "2026-06-12",
+        "reason": "Severe GI nausea"
+      },
+      {
+        "name": "Glimepiride",
+        "dose": "1mg OD",
+        "status": "active",
+        "start_date": "2026-06-12",
+        "stop_date": "",
+        "reason": "Glycemic control"
+      }
+    ],
+    "allergies": [
+      "Metformin (severe GI nausea/vomiting)"
+    ],
+    "visits": [
+      {
+        "id": "v1",
+        "date": "2026-04-10",
+        "findings": "Thirst, fatigue",
+        "vitals": {
+          "BP": "146/92 mmHg"
+        },
+        "labs": {
+          "HbA1c": "8.4%"
+        },
+        "decisions": "Started Metformin & Telmisartan"
+      },
+      {
+        "id": "v2",
+        "date": "2026-06-12",
+        "findings": "Severe nausea after Metformin",
+        "vitals": {
+          "BP": "134/86 mmHg"
+        },
+        "labs": {
+          "fasting glucose": "156 mg/dL"
+        },
+        "decisions": "Stopped Metformin; ordered HbA1c"
+      }
+    ],
+    "pending_items": [
+      {
+        "item": "HbA1c repeat test",
+        "due_date": "2026-07-15",
+        "status": "pending"
+      }
+    ],
+    "preferences": [
+      "Prefers Marathi explanations",
+      "Prefers morning slots"
+    ],
+    "safety_notes": [
+      "Avoid immediate-release Metformin"
+    ],
+    "adherence_problems": [
+      "Missed September follow-up due to travel"
+    ]
+  },
+  {
+    "id": "p002",
+    "name": "Lakshmi Devi",
+    "aliases": [
+      "devi",
+      "lakshmi",
+      "lakshmi devi",
+      "mr devi",
+      "mr. devi",
+      "mrs. devi",
+      "ms. devi",
+      "p002",
+      "patient #2",
+      "patient 2"
+    ],
+    "age": 48,
+    "sex": "Female",
+    "conditions": [
+      "Hypothyroidism",
+      "Osteopenia"
+    ],
+    "medicines": [
+      {
+        "name": "Levothyroxine",
+        "dose": "75mcg OD",
+        "status": "active",
+        "start_date": "2026-03-05",
+        "stop_date": "",
+        "reason": "Hypothyroidism"
+      },
+      {
+        "name": "Calcium Carbonate",
+        "dose": "500mg OD",
+        "status": "active",
+        "start_date": "2026-06-08",
+        "stop_date": "",
+        "reason": "Osteopenia"
+      }
+    ],
+    "allergies": [],
+    "visits": [
+      {
+        "id": "v1",
+        "date": "2026-03-05",
+        "findings": "Cold intolerance",
+        "vitals": {
+          "BP": "120/78 mmHg"
+        },
+        "labs": {
+          "TSH": "11.2 mIU/L"
+        },
+        "decisions": "Started Levothyroxine 75mcg"
+      },
+      {
+        "id": "v2",
+        "date": "2026-06-08",
+        "findings": "Taking calcium with morning tea",
+        "vitals": {
+          "BP": "122/80 mmHg"
+        },
+        "labs": {
+          "TSH": "6.8 mIU/L"
+        },
+        "decisions": "Calcium blocks levothyroxine absorption; separate by 4 hours"
+      }
+    ],
+    "pending_items": [
+      {
+        "item": "TSH recheck",
+        "due_date": "2026-09-08",
+        "status": "pending"
+      }
+    ],
+    "preferences": [
+      "Prefers Telugu instructions"
+    ],
+    "safety_notes": [
+      "Space Levothyroxine and Calcium Carbonate by 4 hours"
+    ],
+    "adherence_problems": []
+  },
+  {
+    "id": "p003",
+    "name": "Arvind Iyer",
+    "aliases": [
+      "arvind",
+      "arvind iyer",
+      "iyer",
+      "mr iyer",
+      "mr. iyer",
+      "mrs. iyer",
+      "ms. iyer",
+      "p003",
+      "patient #3",
+      "patient 3"
+    ],
+    "age": 62,
+    "sex": "Male",
+    "conditions": [
+      "Hypertension",
+      "Early CKD"
+    ],
+    "medicines": [
+      {
+        "name": "Telmisartan",
+        "dose": "40mg OD",
+        "status": "active",
+        "start_date": "2026-03-14",
+        "stop_date": "",
+        "reason": "HTN"
+      },
+      {
+        "name": "Ibuprofen",
+        "dose": "400mg SOS",
+        "status": "stopped",
+        "start_date": "2026-06-18",
+        "stop_date": "2026-09-22",
+        "reason": "Worsened creatinine"
+      }
+    ],
+    "allergies": [
+      "Enalapril (dry cough)"
+    ],
+    "visits": [
+      {
+        "id": "v1",
+        "date": "2026-09-22",
+        "findings": "Pedal edema after Ibuprofen",
+        "vitals": {
+          "BP": "142/88 mmHg"
+        },
+        "labs": {
+          "creatinine": "1.6 mg/dL"
+        },
+        "decisions": "Strictly avoid NSAIDs"
+      }
+    ],
+    "pending_items": [
+      {
+        "item": "Serum Creatinine & Electrolytes",
+        "due_date": "2026-10-22",
+        "status": "pending"
+      }
+    ],
+    "preferences": [
+      "Prefers Tamil"
+    ],
+    "safety_notes": [
+      "Avoid NSAIDs (Ibuprofen) with Telmisartan"
+    ],
+    "adherence_problems": [
+      "Missed October renal recheck"
+    ]
+  },
+  {
+    "id": "p004",
+    "name": "Priya Nair",
+    "aliases": [
+      "mr nair",
+      "mr. nair",
+      "mrs. nair",
+      "ms. nair",
+      "nair",
+      "p004",
+      "patient #4",
+      "patient 4",
+      "priya",
+      "priya nair"
+    ],
+    "age": 34,
+    "sex": "Female",
+    "conditions": [
+      "Bronchial Asthma",
+      "Migraine"
+    ],
+    "medicines": [
+      {
+        "name": "Budesonide",
+        "dose": "200mcg BD",
+        "status": "active",
+        "start_date": "2026-04-20",
+        "stop_date": "",
+        "reason": "Asthma"
+      },
+      {
+        "name": "Salbutamol",
+        "dose": "100mcg PRN",
+        "status": "active",
+        "start_date": "2026-04-20",
+        "stop_date": "",
+        "reason": "Rescue"
+      }
+    ],
+    "allergies": [
+      "Aspirin (wheezing)"
+    ],
+    "visits": [
+      {
+        "id": "v1",
+        "date": "2026-07-22",
+        "findings": "Frequent headaches",
+        "vitals": {
+          "BP": "118/76 mmHg"
+        },
+        "labs": {},
+        "decisions": "Avoid propranolol due to asthma"
+      }
+    ],
+    "pending_items": [
+      {
+        "item": "Peak Flow Monitoring",
+        "due_date": "2026-11-25",
+        "status": "pending"
+      }
+    ],
+    "preferences": [
+      "Prefers English or Malayalam"
+    ],
+    "safety_notes": [
+      "Avoid propranolol and Aspirin"
+    ],
+    "adherence_problems": []
+  }
+]

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "conv-81c335d0",
+    "title": "What is patient 1 allergic to?",
+    "updated_at": "2026-12-17T09:30:52.855915+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is patient 1 allergic to?"
+      },
+      {
+        "role": "assistant",
+        "content": "**Allergy:** Metformin \u2013 causes nausea (recorded in the allergy list).  \n- Noted reactions on 2026\u201112\u201117 (nausea after Metformin) and earlier entries on 2026\u201110\u201105 and 2026\u201106\u201112 confirming Metformin intolerance.  \n\n**Proactive note**  \n- Overdue lab: HbA1c (due\u202f2026\u201107\u201101)."
+      }
+    ]
+  },
+  {
+    "id": "conv-d0559a0b",
+    "title": "Patient: Ramesh Kumar, 54y Male. BP: 148/92, HbA...",
+    "updated_at": "2026-12-17T09:30:34.416001+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Patient: Ramesh Kumar, 54y Male. BP: 148/92, HbA1c: 8.2%. Allergic to Metformin (nausea). Pending HbA1c due 2026-07-01."
+      },
+      {
+        "role": "assistant",
+        "content": "**Patient Identified:** Ramesh Kumar, 54\u2011year\u2011old male (ID\u202fp001)\n\n**Current data in the record**\n\n| Item | Value | Source / Date |\n|------|-------|----------------|\n| Blood pressure | 148/92\u202fmmHg | Visit\u202f2026\u201112\u201117 |\n| HbA1c | 8.2\u202f% | Visit\u202f2026\u201112\u201117 |\n| Metformin allergy (nausea) | Yes | Allergy reaction\u202f2026\u201112\u201117; also noted\u202f2026\u201110\u201105 and\u202f2026\u201106\u201112 |\n| Pending HbA1c test | Due\u202f2026\u201107\u201101 (overdue) | Pending items list; reiterated in memory\u202f2026\u201107\u201101 |\n\n**Proactive points**\n\n- **Overdue test:** HbA1c pending since 2026\u201107\u201101.  \n- **Safety alert:** Persistent hypertension (148/92\u202fmmHg) and uncontrolled diabetes (HbA1c\u202f8.2\u202f%)."
+      }
+    ]
+  }
+]

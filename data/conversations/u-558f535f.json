@@ -1,0 +1,18 @@
+[
+  {
+    "id": "conv-2f6055cf",
+    "title": "Summarize Ramesh Kulkarni (p001) drug reactions.",
+    "updated_at": "2026-12-17T09:29:56.804639+00:00",
+    "active_patient_id": "p001",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarize Ramesh Kulkarni (p001) drug reactions."
+      },
+      {
+        "role": "assistant",
+        "content": "**Ramesh\u202fKulkarni (p001) \u2013 Documented Drug Reactions**\n\n| Date | Medication | Reaction / Details |\n|------|------------|--------------------|\n| 2026\u201106\u201112 | Metformin | Persistent nausea, upper\u2011abdominal discomfort, dizziness, severe vomiting \u2192 discontinued (adverse drug reaction). |\n| 2026\u201110\u201105 | Metformin | Mild morning fatigue; documented allergy causing GI nausea (history of Metformin intolerance). |\n| 2026\u201112\u201117 | Metformin | Nausea after taking Metformin (recorded in gap flag). |\n\n**Key points**\n\n- Metformin consistently caused gastrointestinal intolerance (nausea, vomiting, abdominal discomfort) and dizziness in this patient.\n- The reaction has been classified as a high\u2011severity drug intolerance/allergy; Metformin was discontinued.\n\n**Proactive alerts (max\u202f2)**  \n\n1. **Avoid Metformin** \u2013 any future prescription of Metformin or related biguanides should be flagged as contraindicated.  \n2. **Monitor for new drug intolerances** \u2013 given the high\u2011severity reaction, ensure any new medication is reviewed for potential GI side\u2011effects and documented promptly."
+      }
+    ]
+  }
+]

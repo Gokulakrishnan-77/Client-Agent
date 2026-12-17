@@ -287,15 +287,18 @@ class ClinicMemoryManager:
         tags = ["clinic-visit", f"date:{visit_date}"]
 
         if self.mode == "hindsight" and self._client is not None:
-            resp = self._hindsight_client().retain(
-                bank_id=bank_id,
-                content=content,
-                timestamp=timestamp,
-                context="clinic-visit",
-                metadata=metadata,
-                tags=tags,
-            )
-            return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "visit_date": visit_date, "response": str(resp)}
+            try:
+                resp = self._hindsight_client().retain(
+                    bank_id=bank_id,
+                    content=content,
+                    timestamp=timestamp,
+                    context="clinic-visit",
+                    metadata=metadata,
+                    tags=tags,
+                )
+                return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "visit_date": visit_date, "response": str(resp)}
+            except Exception as exc:
+                logger.warning("Hindsight retain_visit failed for %s, storing in local fallback: %s", bank_id, exc)
 
         resp = self._fallback.retain(
             bank_id=bank_id,
@@ -388,15 +391,18 @@ class ClinicMemoryManager:
         tags = ["doctor-correction", category]
 
         if self.mode == "hindsight" and self._client is not None:
-            resp = self._hindsight_client().retain(
-                bank_id=bank_id,
-                content=content,
-                timestamp=now_iso,
-                context="doctor-correction",
-                metadata=metadata,
-                tags=tags,
-            )
-            return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
+            try:
+                resp = self._hindsight_client().retain(
+                    bank_id=bank_id,
+                    content=content,
+                    timestamp=now_iso,
+                    context="doctor-correction",
+                    metadata=metadata,
+                    tags=tags,
+                )
+                return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
+            except Exception as exc:
+                logger.warning("Hindsight retain_doctor_correction failed for %s, storing in local fallback: %s", bank_id, exc)
 
         resp = self._fallback.retain(
             bank_id=bank_id,
@@ -462,15 +468,18 @@ class ClinicMemoryManager:
         tags = ["extracted-fact", fact_type, f"patient:{patient_id}"]
 
         if self.mode == "hindsight" and self._client is not None:
-            resp = self._hindsight_client().retain(
-                bank_id=bank_id,
-                content=content,
-                timestamp=ts,
-                context=fact_type,
-                metadata=metadata,
-                tags=tags,
-            )
-            return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
+            try:
+                resp = self._hindsight_client().retain(
+                    bank_id=bank_id,
+                    content=content,
+                    timestamp=ts,
+                    context=fact_type,
+                    metadata=metadata,
+                    tags=tags,
+                )
+                return {"status": "retained", "mode": "hindsight", "bank_id": bank_id, "response": str(resp)}
+            except Exception as exc:
+                logger.warning("Hindsight retain_extracted_fact failed for %s, storing in local fallback: %s", bank_id, exc)
 
         resp = self._fallback.retain(
             bank_id=bank_id,

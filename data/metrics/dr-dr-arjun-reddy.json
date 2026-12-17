@@ -1,0 +1,66 @@
+[
+  {
+    "interaction": 1,
+    "clarifying_rate": 100,
+    "not_found_rate": 80,
+    "thumbs_up_rate": 40,
+    "corrections_needed": 3,
+    "memories_used": 0
+  },
+  {
+    "interaction": 2,
+    "clarifying_rate": 60,
+    "not_found_rate": 50,
+    "thumbs_up_rate": 55,
+    "corrections_needed": 2,
+    "memories_used": 3
+  },
+  {
+    "interaction": 3,
+    "clarifying_rate": 40,
+    "not_found_rate": 30,
+    "thumbs_up_rate": 70,
+    "corrections_needed": 2,
+    "memories_used": 6
+  },
+  {
+    "interaction": 4,
+    "clarifying_rate": 20,
+    "not_found_rate": 15,
+    "thumbs_up_rate": 80,
+    "corrections_needed": 1,
+    "memories_used": 9
+  },
+  {
+    "interaction": 5,
+    "clarifying_rate": 10,
+    "not_found_rate": 5,
+    "thumbs_up_rate": 90,
+    "corrections_needed": 1,
+    "memories_used": 12
+  },
+  {
+    "interaction": 6,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 95,
+    "corrections_needed": 0,
+    "memories_used": 14
+  },
+  {
+    "interaction": 7,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 100,
+    "corrections_needed": 0,
+    "memories_used": 16
+  },
+  {
+    "interaction": 8,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 100,
+    "corrections_needed": 0,
+    "memories_used": 18
+  }
+]

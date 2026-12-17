@@ -1,0 +1,22 @@
+[
+  {
+    "topic": "diabetes",
+    "source": "ICMR Guidelines for Management of Type 2 Diabetes",
+    "summary": "Target HbA1c <7.0% for most non-pregnant adults. Check HbA1c every 3 months if above target or after regimen change, and every 6 months if stable. Monitor renal function (creatinine/eGFR) annually."
+  },
+  {
+    "topic": "hypertension",
+    "source": "WHO / Indian Guidelines on Hypertension (IGH-IV)",
+    "summary": "Target BP <130/80 mmHg in patients with diabetes or CKD, and <140/90 mmHg in general adults. Avoid combining ARBs/ACEi with NSAIDs due to acute kidney injury risk."
+  },
+  {
+    "topic": "hypothyroidism",
+    "source": "WHO / ATA Thyroid Management Guidance",
+    "summary": "Take levothyroxine on an empty stomach 30-60 minutes before breakfast. Separate from calcium or iron supplements by at least 4 hours. Recheck TSH 6-8 weeks after dose changes."
+  },
+  {
+    "topic": "asthma",
+    "source": "GINA / ICMR Asthma Guidelines",
+    "summary": "Inhaled corticosteroids (e.g., budesonide) are the cornerstone of controller therapy. Avoid non-selective beta-blockers (e.g., propranolol) and check aspirin/NSAID sensitivity."
+  }
+]

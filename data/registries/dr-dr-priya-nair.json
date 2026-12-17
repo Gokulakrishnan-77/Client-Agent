@@ -19,13 +19,38 @@
     "conditions": [],
     "medicines": [],
     "allergies": [
-      "Metformin - nausea"
+      "Metformin - nausea",
+      "Metformin (nausea)"
     ],
     "visits": [
       {
         "id": "v-be535f",
         "date": "2026-12-17",
         "findings": "BP 148/92, HbA1c 8.2%",
+        "vitals": {
+          "BP": "148/92"
+        },
+        "labs": {
+          "HbA1c": "8.2%"
+        },
+        "decisions": ""
+      },
+      {
+        "id": "v-edb82a",
+        "date": "2026-12-17",
+        "findings": "BP: 148/92, HbA1c: 8.2%",
+        "vitals": {
+          "BP": "148/92"
+        },
+        "labs": {
+          "HbA1c": "8.2%"
+        },
+        "decisions": ""
+      },
+      {
+        "id": "v-7c4840",
+        "date": "2026-12-17",
+        "findings": "BP: 148/92, HbA1c: 8.2%",
         "vitals": {
           "BP": "148/92"
         },

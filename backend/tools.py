@@ -273,3 +273,18 @@ def detect_gaps_from_memories(recalled_memories: list[dict[str, Any]]) -> list[d
                     })
 
     return flags
+
+
+def guideline_lookup(topic: str) -> dict[str, Any]:
+    """Look up ICMR / WHO clinical guideline summary from data/guidelines.json."""
+    table: list[dict[str, str]] = _load_json("guidelines.json")
+    q = topic.strip().lower()
+    for row in table:
+        if row["topic"].lower() in q or q in row["topic"].lower():
+            return {**row, "found": True}
+    return {
+        "topic": topic,
+        "found": False,
+        "source": "Tool: guideline_lookup (data/guidelines.json)",
+        "summary": "not found in records",
+    }

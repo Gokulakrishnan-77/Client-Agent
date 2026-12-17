@@ -1,0 +1,47 @@
+[
+  {
+    "interaction": 1,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 80,
+    "corrections_needed": 0,
+    "memories_used": 53,
+    "timestamp": "2026-12-17T09:30:34.417716+00:00"
+  },
+  {
+    "interaction": 2,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 80,
+    "corrections_needed": 0,
+    "memories_used": 59,
+    "timestamp": "2026-12-17T09:30:52.877175+00:00"
+  },
+  {
+    "interaction": 3,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 80,
+    "corrections_needed": 0,
+    "memories_used": 51,
+    "timestamp": "2026-12-17T09:48:44.081579+00:00"
+  },
+  {
+    "interaction": 4,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 80,
+    "corrections_needed": 0,
+    "memories_used": 55,
+    "timestamp": "2026-12-17T09:48:48.463327+00:00"
+  },
+  {
+    "interaction": 5,
+    "clarifying_rate": 0,
+    "not_found_rate": 0,
+    "thumbs_up_rate": 0,
+    "corrections_needed": 1,
+    "memories_used": 1,
+    "timestamp": "2026-12-17T09:48:59.739484+00:00"
+  }
+]
