@@ -4,9 +4,9 @@ import remarkGfm from 'remark-gfm'
 import { apiFetch, getApiBase } from '../api'
 
 const EXAMPLES = [
-  'Give me a pre-visit continuity summary for Ramesh Kulkarni (p001), including drug reactions and missed tests.',
-  'Check Arvind Iyer (p003) for any conflicting notes or renal/NSAID risks.',
-  'Summarize Sunita Deshmukh (p002) and her latest thyroid and glycemic status.',
+  'Check if there is a drug interaction between Telmisartan and Ibuprofen.',
+  'Evaluate an HbA1c of 8.4% and fasting glucose of 178 mg/dL.',
+  'Help me draft a concise follow-up summary for a diabetic patient.',
 ]
 
 export default function ChatPage({ user, onLogout }) {

@@ -1,16 +1,9 @@
 [
   {
-    "id": "u-demo",
-    "name": "Dr. Ananya Sharma",
-    "email": "doctor@clinic.demo",
-    "doctor_id": "dr-sharma",
-    "password_hash": "df446a4a6a0246118e56eaee2c6aba6c$261f4f5bd68439b08e6dbf6f0385aacec6e2988831ff15bdd46954c6ecf3f003"
-  },
-  {
-    "id": "u-98164a2a",
+    "id": "u-bdc2979d",
     "name": "Dr. Vikram Rao",
-    "email": "doc_3d161f@clinic.test",
+    "email": "doc_a22b7d@clinic.test",
     "doctor_id": "dr-dr-vikram-rao",
-    "password_hash": "f3056dd8a25749b08e296651df6cb036$9f9e26fb54fce97a346e011d50183d3bfbcb9a799618fbc2c8f5055b365777fb"
+    "password_hash": "1637d298d68c431ab516c99e4029b3c2$5c88df0f05042e66c894eaf3ed473c05f5ac67c5e1fef1a8538794eea9a5db31"
   }
 ]

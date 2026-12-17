@@ -42,7 +42,10 @@ _patients_cache: list[dict[str, Any]] | None = None
 def get_patients() -> list[dict[str, Any]]:
     global _patients_cache
     if _patients_cache is None:
-        _patients_cache = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+        if DATA_PATH.exists():
+            _patients_cache = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+        else:
+            _patients_cache = []
     return _patients_cache
 
 

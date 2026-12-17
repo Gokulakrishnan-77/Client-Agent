@@ -88,9 +88,6 @@ export default function LoginPage({ onSuccess, onNavigate }) {
             Create an account
           </a>
         </div>
-        <div className="auth-switch" style={{ marginTop: 8, fontSize: '0.76rem' }}>
-          Demo account: <code>doctor@clinic.demo</code> / <code>clinic123</code>
-        </div>
       </div>
     </div>
   )

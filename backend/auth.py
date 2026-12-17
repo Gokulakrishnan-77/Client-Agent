@@ -85,17 +85,9 @@ def decode_jwt(token: str) -> dict[str, Any] | None:
 
 def _load_users() -> list[dict[str, Any]]:
     if not USERS_PATH.exists():
-        # Pre-seed a demo doctor account for quick testing
-        demo = {
-            "id": "u-demo",
-            "name": "Dr. Ananya Sharma",
-            "email": "doctor@clinic.demo",
-            "doctor_id": "dr-sharma",
-            "password_hash": hash_password("clinic123"),
-        }
         USERS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        USERS_PATH.write_text(json.dumps([demo], indent=2), encoding="utf-8")
-        return [demo]
+        USERS_PATH.write_text("[]", encoding="utf-8")
+        return []
     return json.loads(USERS_PATH.read_text(encoding="utf-8"))
 
 
